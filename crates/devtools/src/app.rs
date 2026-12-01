@@ -9,7 +9,7 @@ use crate::prefs::{self, Prefs};
 use crate::theme::Theme;
 use crate::tools::{
     self, Base64State, BatchState, ColorState, DataFormatState, GenerateState, GeoState,
-    InspectorState, JsonState, LogState, NetworkState,
+    InspectorState, JsonState, LogState, NetworkState, PalettesState,
 };
 
 pub struct App {
@@ -37,6 +37,7 @@ pub struct App {
     pub network: NetworkState,
     pub log: LogState,
     pub geo: GeoState,
+    pub palettes: PalettesState,
 }
 
 impl App {
@@ -64,6 +65,7 @@ impl App {
             network: NetworkState::new(),
             log: LogState::new(),
             geo: GeoState::new(),
+            palettes: PalettesState::new(),
         }
     }
 

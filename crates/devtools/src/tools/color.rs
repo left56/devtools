@@ -1,3 +1,4 @@
+use devtools_core::ids;
 use devtools_tools::color_tool;
 use rune::{El, ScrollSpec, TextEdit, TextStyle, Tx, col, el, row, text};
 use rune_kit::{ColorPicker, Hsv, Kit};
@@ -224,8 +225,8 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
 
     let results = col()
         .key("values-scroll")
+        .w_full()
         .grow(1.0)
-        .min_w(280.0)
         .min_h(0.0)
         .scroll(ScrollSpec::default())
         .child(values);
@@ -235,16 +236,25 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
         .h_full()
         .min_h(0.0)
         .gap(10.0)
+        .child(widgets::related_links(
+            theme,
+            k,
+            &[
+                (ids::COLOR_PALETTES, "Color Palettes"),
+                (ids::TAILWIND_COLORS, "Tailwind Colors"),
+            ],
+        ))
+        .child(value_row)
         .child(
             row()
                 .w_full()
                 .gap(16.0)
+                .center_y()
                 .flex_wrap()
-                .items_start()
-                .child(col().gap(10.0).child(picker).child(swatch_row))
-                .child(results),
+                .child(picker)
+                .child(swatch_row.grow(1.0).min_w(0.0)),
         )
-        .child(value_row);
+        .child(results);
 
     widgets::pane(theme, k, body)
 }

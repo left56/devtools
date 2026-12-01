@@ -284,6 +284,84 @@ pub fn toolbar_bar(
         .child(row().gap(6.0).center_y().children(trailing))
 }
 
+pub const LEARNING_WARNING: &str = "仅供学习，勿用于生产密钥或资产";
+pub const JWT_WARNING: &str = "只解码，不验证签名。不要据此信任 token。";
+
+pub fn warning_banner(theme: &Theme, message: &str) -> El {
+    text(message.to_string())
+        .font(TextStyle::new(12.0, 500.0))
+        .color(theme.warning)
+        .wrap()
+        .w_full()
+        .px(10.0)
+        .py(7.0)
+        .radius(6.0)
+        .fill(theme.warning_bg)
+        .border(1.0, theme.border)
+}
+
+pub fn related_links(theme: &Theme, _k: &Kit, links: &[(&'static str, &'static str)]) -> El {
+    let mut row_el = row()
+        .key("related-links")
+        .w_full()
+        .gap(6.0)
+        .center_y()
+        .flex_wrap()
+        .child(
+            text("相关")
+                .font(TextStyle::new(11.0, 500.0))
+                .color(theme.muted),
+        );
+    for (id, label) in links {
+        let id = *id;
+        let label = *label;
+        row_el = row_el.child(
+            el().key(format!("rel-{id}"))
+                .role("link")
+                .label(label)
+                .cursor(Cursor::Pointer)
+                .px(8.0)
+                .py(3.0)
+                .radius(6.0)
+                .child(
+                    text(label)
+                        .font(TextStyle::new(11.0, 500.0))
+                        .color(theme.accent),
+                )
+                .on_press(move |s: &mut crate::app::App| s.select_tool(id)),
+        );
+    }
+    row_el
+}
+
+pub fn qr_module_preview(theme: &Theme, width: usize, dark: &[bool], max_px: f32) -> Option<El> {
+    if width == 0 || dark.len() != width * width || width > 80 {
+        return None;
+    }
+    let cell = (max_px / width as f32).floor().max(2.0);
+    let mut grid = col().key("qr-modules").gap(0.0);
+    for y in 0..width {
+        let mut line = row().gap(0.0);
+        for x in 0..width {
+            let on = dark[y * width + x];
+            line = line.child(el().size(cell, cell).fill(if on {
+                rune::Color::BLACK
+            } else {
+                rune::Color::WHITE
+            }));
+        }
+        grid = grid.child(line);
+    }
+    Some(
+        el().key("qr-preview")
+            .padding(cell * 2.0)
+            .fill(rune::Color::WHITE)
+            .border(1.0, theme.border)
+            .radius(6.0)
+            .child(grid),
+    )
+}
+
 pub fn pane(theme: &Theme, _k: &Kit, child: El) -> El {
     col()
         .w_full()
@@ -437,6 +515,7 @@ pub enum PasteTarget {
     Network,
     LogSearch,
     GeoQuery,
+    Palettes,
 }
 
 pub fn clipboard_into(target: PasteTarget) -> impl Fn(&mut crate::app::App, &mut Tx) + 'static {
@@ -485,6 +564,11 @@ pub fn clipboard_into(target: PasteTarget) -> impl Fn(&mut crate::app::App, &mut
                 }
                 PasteTarget::GeoQuery => {
                     s.geo.query.replace_text(pasted);
+                }
+                PasteTarget::Palettes => {
+                    s.batch.input.replace_text(pasted);
+                    s.palettes.sync_from_input(&s.batch.input.text.clone());
+                    s.batch.refresh();
                 }
             }
             s.notice = "已粘贴".into();

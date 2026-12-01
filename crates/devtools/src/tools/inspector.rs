@@ -1,8 +1,9 @@
-//! Inspector workbenches: JWT, Regex, Cron, URL Parse, Diff.
+//! Inspector workbenches: JWT, Regex, Cron, URL Parse, Diff, JSON diff.
 
 use devtools_core::ids;
 use devtools_tools::cron_tool::{self, Zone};
 use devtools_tools::diff_tool::{self, LineKind};
+use devtools_tools::json_diff_tool;
 use devtools_tools::jwt;
 use devtools_tools::regex_tool;
 use devtools_tools::url_parse;
@@ -26,6 +27,7 @@ pub struct InspectorState {
     pub cron: Option<cron_tool::CronResult>,
     pub url: Option<url_parse::UrlParts>,
     pub diff: Option<diff_tool::DiffResult>,
+    pub json_diff: Option<json_diff_tool::JsonDiff>,
 }
 
 impl InspectorState {
@@ -43,6 +45,7 @@ impl InspectorState {
             cron: None,
             url: None,
             diff: None,
+            json_diff: None,
         }
     }
 
@@ -60,6 +63,7 @@ impl InspectorState {
         self.cron = None;
         self.url = None;
         self.diff = None;
+        self.json_diff = None;
         self.ok = true;
         self.status = "等待输入".into();
     }
@@ -70,6 +74,7 @@ impl InspectorState {
         self.cron = None;
         self.url = None;
         self.diff = None;
+        self.json_diff = None;
         match self.tool_id {
             ids::JWT => {
                 if self.primary.text.trim().is_empty() {
@@ -168,6 +173,28 @@ impl InspectorState {
                 self.ok = true;
                 self.diff = Some(result);
             }
+            ids::JSON_DIFF => {
+                if self.primary.text.trim().is_empty() && self.secondary.text.trim().is_empty() {
+                    self.ok = true;
+                    self.status = "两侧分别输入 JSON".into();
+                    return;
+                }
+                match json_diff_tool::compare(&self.primary.text, &self.secondary.text) {
+                    Ok(result) => {
+                        self.status = if result.same {
+                            "相同".into()
+                        } else {
+                            format!("{} 处差异", result.count)
+                        };
+                        self.ok = true;
+                        self.json_diff = Some(result);
+                    }
+                    Err(err) => {
+                        self.status = err;
+                        self.ok = false;
+                    }
+                }
+            }
             _ => {
                 self.status = "未知检查工具".into();
                 self.ok = false;
@@ -183,6 +210,7 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
         ids::CRON => cron_view(s, theme, k),
         ids::URL_PARSE => url_view(s, theme, k),
         ids::DIFF => diff_view(s, theme, k),
+        ids::JSON_DIFF => json_diff_view(s, theme, k),
         _ => widgets::tool_page(theme, k, widgets::toolbar_bar([], []), col()),
     }
 }
@@ -222,23 +250,32 @@ fn jwt_view(s: &App, theme: &Theme, k: &Kit) -> El {
         theme,
         k,
         widgets::toolbar_bar([], [paste, clear]),
-        widgets::split_workbench(
-            widgets::io_pane(
-                theme,
-                k,
-                "JWT",
-                None,
-                widgets::editor_area(
-                    k,
-                    &s.inspector.primary,
-                    "header.payload.signature",
-                    12,
-                    |s: &mut App| &mut s.inspector.primary,
-                    |s: &mut App, _| s.inspector.refresh(),
-                ),
+        col()
+            .w_full()
+            .h_full()
+            .gap(8.0)
+            .min_h(0.0)
+            .child(widgets::warning_banner(theme, widgets::JWT_WARNING))
+            .child(
+                widgets::split_workbench(
+                    widgets::io_pane(
+                        theme,
+                        k,
+                        "JWT",
+                        None,
+                        widgets::editor_area(
+                            k,
+                            &s.inspector.primary,
+                            "header.payload.signature",
+                            12,
+                            |s: &mut App| &mut s.inspector.primary,
+                            |s: &mut App, _| s.inspector.refresh(),
+                        ),
+                    ),
+                    labeled_rows(theme, k, "解码", &rows),
+                )
+                .grow(1.0),
             ),
-            labeled_rows(theme, k, "解码", &rows),
-        ),
     )
 }
 
@@ -350,6 +387,11 @@ fn cron_view(s: &App, theme: &Theme, k: &Kit) -> El {
             .h_full()
             .gap(8.0)
             .min_h(0.0)
+            .child(widgets::related_links(
+                theme,
+                k,
+                &[(ids::CRON_PRESETS, "Cron presets")],
+            ))
             .child(expr)
             .child(labeled_rows(theme, k, "下次运行", &rows).grow(1.0)),
     )
@@ -477,6 +519,71 @@ fn diff_view(s: &App, theme: &Theme, k: &Kit) -> El {
                     .h(180.0)
                     .grow(0.8),
             ),
+    )
+}
+
+fn json_diff_view(s: &App, theme: &Theme, k: &Kit) -> El {
+    let (paste, clear) = paste_clear(k);
+    let paste_right = widgets::ghost_button_tx(
+        k,
+        "粘贴右侧",
+        widgets::clipboard_into(widgets::PasteTarget::InspectorSecondary),
+    );
+    let mut rows: Vec<(String, String)> = Vec::new();
+    if let Some(diff) = &s.inspector.json_diff {
+        if diff.same {
+            rows.push(("结果".into(), "相同".into()));
+        } else {
+            rows.push(("差异数".into(), diff.count.to_string()));
+            for (i, line) in diff.lines.iter().take(40).enumerate() {
+                rows.push((format!("差异 {}", i + 1), line.clone()));
+            }
+        }
+    }
+    let result = labeled_rows(theme, k, "差异", &rows);
+    widgets::tool_page(
+        theme,
+        k,
+        widgets::toolbar_bar([], [paste, paste_right, clear]),
+        col()
+            .w_full()
+            .h_full()
+            .gap(8.0)
+            .min_h(0.0)
+            .child(
+                widgets::split_workbench(
+                    widgets::io_pane(
+                        theme,
+                        k,
+                        "左侧",
+                        None,
+                        widgets::editor_area(
+                            k,
+                            &s.inspector.primary,
+                            "左侧 JSON…",
+                            10,
+                            |s: &mut App| &mut s.inspector.primary,
+                            |s: &mut App, _| s.inspector.refresh(),
+                        ),
+                    ),
+                    widgets::io_pane(
+                        theme,
+                        k,
+                        "右侧",
+                        None,
+                        widgets::editor_area(
+                            k,
+                            &s.inspector.secondary,
+                            "右侧 JSON…",
+                            10,
+                            |s: &mut App| &mut s.inspector.secondary,
+                            |s: &mut App, _| s.inspector.refresh(),
+                        ),
+                    ),
+                )
+                .grow(1.0),
+            )
+            .child(result.h(180.0).grow(0.8)),
     )
 }
 

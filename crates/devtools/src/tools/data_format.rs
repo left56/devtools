@@ -1,5 +1,6 @@
+use devtools_core::ids;
 use devtools_tools::data_format::{self as df, FormatKind};
-use rune::{El, TextEdit, Tx};
+use rune::{El, TextEdit, Tx, col};
 use rune_kit::Kit;
 
 use crate::app::App;
@@ -117,28 +118,45 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
             ],
             [paste, clear],
         ),
-        widgets::split_workbench(
-            widgets::io_pane(
+        col()
+            .w_full()
+            .h_full()
+            .gap(8.0)
+            .min_h(0.0)
+            .child(widgets::related_links(
                 theme,
                 k,
-                "输入",
-                None,
-                widgets::editor_area(
-                    k,
-                    &s.data_format.input,
-                    "粘贴 JSON / YAML / TOML / XML…",
-                    12,
-                    |s: &mut App| &mut s.data_format.input,
-                    |s, _| s.data_format.convert(),
-                ),
+                &[
+                    (ids::XML_TOOL, "XML"),
+                    (ids::JSON_CSV, "JSON ↔ CSV"),
+                    (ids::JSON, "JSON"),
+                ],
+            ))
+            .child(
+                widgets::split_workbench(
+                    widgets::io_pane(
+                        theme,
+                        k,
+                        "输入",
+                        None,
+                        widgets::editor_area(
+                            k,
+                            &s.data_format.input,
+                            "粘贴 JSON / YAML / TOML / XML…",
+                            12,
+                            |s: &mut App| &mut s.data_format.input,
+                            |s, _| s.data_format.convert(),
+                        ),
+                    ),
+                    widgets::io_pane(
+                        theme,
+                        k,
+                        "结果",
+                        Some(copy),
+                        widgets::output_editor(k, &s.data_format.output, 12),
+                    ),
+                )
+                .grow(1.0),
             ),
-            widgets::io_pane(
-                theme,
-                k,
-                "结果",
-                Some(copy),
-                widgets::output_editor(k, &s.data_format.output, 12),
-            ),
-        ),
     )
 }

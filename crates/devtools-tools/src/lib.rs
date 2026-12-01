@@ -206,7 +206,12 @@ pub fn is_transform_tool(id: &str) -> bool {
 pub fn is_inspector_tool(id: &str) -> bool {
     matches!(
         id,
-        ids_list::JWT | ids_list::REGEX | ids_list::CRON | ids_list::URL_PARSE | ids_list::DIFF
+        ids_list::JWT
+            | ids_list::REGEX
+            | ids_list::CRON
+            | ids_list::URL_PARSE
+            | ids_list::DIFF
+            | ids_list::JSON_DIFF
     )
 }
 
@@ -252,7 +257,6 @@ pub fn is_batch_tool(id: &str) -> bool {
             | ids_list::SAFELINK
             | ids_list::DOCKER_RUN
             | ids_list::JSON_CSV
-            | ids_list::JSON_DIFF
             | ids_list::PASSWORD_STRENGTH
             | ids_list::KEYCODE
             | ids_list::PHONE

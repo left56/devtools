@@ -11,6 +11,7 @@ mod inspector;
 mod json;
 mod log;
 mod network;
+mod palettes;
 mod placeholder;
 mod tailwind;
 
@@ -38,6 +39,7 @@ pub use inspector::InspectorState;
 pub use json::{JsonMode, JsonState};
 pub use log::LogState;
 pub use network::NetworkState;
+pub use palettes::PalettesState;
 
 pub fn is_ported(id: &str) -> bool {
     matches!(
@@ -57,6 +59,7 @@ pub fn workbench(s: &App, theme: &Theme, k: &Kit) -> El {
         ids::BASE64 => base64::view(s, theme, k),
         ids::DATA_FORMAT => data_format::view(s, theme, k),
         ids::TAILWIND_COLORS => tailwind::view(s, theme, k),
+        ids::COLOR_PALETTES => palettes::view(s, theme, k),
         ids::GEO_CHECK => geo::view(s, theme, k),
         id if is_log_viewer_tool(id) => log::view(s, theme, k),
         id if is_inspector_tool(id) => inspector::view(s, theme, k),
@@ -105,6 +108,10 @@ pub fn paste_target(s: &mut App) -> &mut rune::TextEdit {
 pub fn after_paste(s: &mut App) {
     match s.selected {
         ids::COLOR => s.color.sync_from_hex(),
+        ids::COLOR_PALETTES => {
+            s.palettes.sync_from_input(&s.batch.input.text.clone());
+            s.batch.refresh();
+        }
         ids::BASE64 => s.base64.convert(),
         ids::DATA_FORMAT => s.data_format.convert(),
         ids::JSON => s.json.preview_status(),
@@ -203,6 +210,9 @@ pub fn bind_selected(s: &mut App) {
         && !matches!(id, ids::JSON | ids::COLOR | ids::BASE64 | ids::DATA_FORMAT)
     {
         s.batch.bind(id);
+        if id == ids::COLOR_PALETTES {
+            s.palettes.sync_from_input(&s.batch.input.text.clone());
+        }
     }
 }
 

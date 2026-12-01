@@ -202,7 +202,7 @@ fn placeholder(id: &str) -> &'static str {
         ids::DNS_LOOKUP => "主机名，例如 example.com",
         ids::IP_LOCATION => "IP 地址",
         ids::WHOIS => "域名或 IP",
-        ids::PAGE_FETCH => "https://…",
+        ids::PAGE_FETCH => "要预览的网页 URL，例如 https://example.com",
         _ => "",
     }
 }
@@ -297,7 +297,7 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
     };
     let results = result_rows(theme, k, &rows);
 
-    let body = if id == ids::HTTP_REQUEST {
+    let mut body = if id == ids::HTTP_REQUEST {
         col()
             .w_full()
             .h_full()
@@ -316,6 +316,28 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
     } else {
         results
     };
+    if id == ids::IP_LOCATION || id == ids::PAGE_FETCH {
+        let mut wrapped = col().w_full().h_full().gap(8.0).min_h(0.0);
+        if id == ids::IP_LOCATION {
+            wrapped = wrapped.child(widgets::related_links(
+                theme,
+                k,
+                &[(ids::GEO_CHECK, "GeoIP / GeoSite")],
+            ));
+        }
+        if id == ids::PAGE_FETCH {
+            wrapped = wrapped.child(
+                widgets::label(
+                    "只抓取并预览状态码、响应头、标题与正文，不会提交搜索引擎。点击「运行」才联网。",
+                    TextStyle::new(12.0, 400.0),
+                    theme.muted,
+                )
+                .w_full()
+                .wrap(),
+            );
+        }
+        body = wrapped.child(body.grow(1.0).min_h(0.0));
+    }
 
     widgets::tool_page(
         theme,

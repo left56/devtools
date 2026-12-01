@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use devtools_core::ids;
 use devtools_tools::geo_check::{self, BUILTIN_MIRRORS, DEFAULT_DATA_DIR, GeoDatabase, GeoSource};
 use rune::{El, ScrollSpec, TextEdit, TextStyle, Tx, col, el, text};
 use rune_kit::Kit;
@@ -290,7 +291,14 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
         },
     );
 
-    let mut fields = col().w_full().gap(8.0).child(hint).child(query).child(path);
+    let links = widgets::related_links(theme, k, &[(ids::IP_LOCATION, "IP Location")]);
+    let mut fields = col()
+        .w_full()
+        .gap(8.0)
+        .child(hint)
+        .child(links)
+        .child(query)
+        .child(path);
     if s.geo.mirror == "custom" {
         fields = fields.child(widgets::text_field(
             k,

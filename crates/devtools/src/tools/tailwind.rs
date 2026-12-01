@@ -1,5 +1,6 @@
 //! Tailwind default palette browser.
 
+use devtools_core::ids;
 use devtools_tools::tailwind_colors;
 use rune::{Color, Cursor, El, ScrollSpec, TextStyle, Tx, col, el, row, text};
 use rune_kit::Kit;
@@ -63,6 +64,14 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
         .gap(8.0)
         .min_h(0.0)
         .child(hint)
+        .child(widgets::related_links(
+            theme,
+            k,
+            &[
+                (ids::COLOR, "Color Inspector"),
+                (ids::COLOR_PALETTES, "Color Palettes"),
+            ],
+        ))
         .child(search)
         .child(families)
         .child(
