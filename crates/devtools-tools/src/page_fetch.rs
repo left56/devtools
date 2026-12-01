@@ -1,4 +1,4 @@
-//! Fetch / crawl a single page (Explicit). Replaces the IndexNow-shaped need.
+//! Fetch a single page and preview status, headers, title, and body.
 
 use std::io::Read;
 use std::time::Duration;
@@ -10,17 +10,9 @@ pub fn meta() -> ToolMeta {
         id: ids::PAGE_FETCH,
         name: "抓取页面",
         category: Category::Web,
-        summary: "抓取网页：状态码、响应头、标题与正文预览。点击「运行」才联网（原 IndexNow 意图）。",
+        summary: "抓取网页并预览状态码、响应头、标题与正文。只做预览，不会提交搜索引擎。点击「运行」才联网。",
         keywords: &[
-            "fetch",
-            "crawl",
-            "scrape",
-            "indexnow",
-            "page",
-            "html",
-            "抓取",
-            "爬取",
-            "网页",
+            "fetch", "crawl", "scrape", "indexnow", "page", "html", "抓取", "爬取", "网页",
         ],
         network: NetworkUse::Explicit,
         availability: Availability::Ready,
@@ -48,7 +40,10 @@ pub fn fetch(url_input: &str) -> Result<Vec<(String, String)>, String> {
             "User-Agent",
             "devtools/0.1 (Page Fetch; Explicit run; +https://github.com/left56/devtools)",
         )
-        .set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        .set(
+            "Accept",
+            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        )
         .call()
         .map_err(|e| format!("请求失败：{e}"))?;
 
@@ -93,7 +88,9 @@ pub fn fetch(url_input: &str) -> Result<Vec<(String, String)>, String> {
             rows.push(("标题".into(), title));
         }
         rows.push(("正文预览".into(), preview_text(&text, 4000)));
-    } else if content_type.contains("json") || body.first() == Some(&b'{') || body.first() == Some(&b'[')
+    } else if content_type.contains("json")
+        || body.first() == Some(&b'{')
+        || body.first() == Some(&b'[')
     {
         let text = String::from_utf8_lossy(&body);
         rows.push(("JSON 预览".into(), preview_text(&text, 4000)));
@@ -108,7 +105,6 @@ pub fn fetch(url_input: &str) -> Result<Vec<(String, String)>, String> {
     Ok(rows)
 }
 
-
 fn looks_like_html(bytes: &[u8]) -> bool {
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(256)]).to_ascii_lowercase();
     head.contains("<html") || head.contains("<!doctype html")
@@ -118,9 +114,7 @@ fn extract_title(html: &str) -> Option<String> {
     let lower = html.to_ascii_lowercase();
     let start = lower.find("<title")?;
     let after = start + "<title".len();
-    let after = html[after..]
-        .find('>')
-        .map(|i| after + i + 1)?;
+    let after = html[after..].find('>').map(|i| after + i + 1)?;
     let end_rel = lower[after..].find("</title>")?;
     let title = html[after..after + end_rel].trim();
     if title.is_empty() {

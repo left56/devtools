@@ -1,38 +1,72 @@
 //! Structural JSON diff (paths that differ).
 
-use serde_json::Value;
 use devtools_core::{Availability, Category, NetworkUse, ToolMeta, ids};
+use serde_json::Value;
 
 pub fn meta() -> ToolMeta {
     ToolMeta {
         id: ids::JSON_DIFF,
         name: "JSON diff",
         category: Category::Data,
-        summary: "结构化 JSON 差异：用 --- 分隔左右两份 JSON。",
+        summary: "对比两份 JSON 的结构化差异。左右分栏输入。",
         keywords: &["json", "diff", "compare", "对比"],
         network: NetworkUse::Offline,
         availability: Availability::Ready,
     }
 }
 
-pub fn convert_all(input: &str) -> Result<Vec<(&'static str, String)>, String> {
-    let t = input.trim();
-    if t.is_empty() {
-        return Err("输入为空：左 JSON --- 右 JSON".into());
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JsonDiff {
+    pub same: bool,
+    pub count: usize,
+    pub lines: Vec<String>,
+}
+
+pub fn compare(left_s: &str, right_s: &str) -> Result<JsonDiff, String> {
+    if left_s.trim().is_empty() && right_s.trim().is_empty() {
+        return Err("请在左右两侧分别输入 JSON".into());
     }
-    let (left_s, right_s) = split_pair(t)?;
+    if left_s.trim().is_empty() {
+        return Err("左侧 JSON 为空".into());
+    }
+    if right_s.trim().is_empty() {
+        return Err("右侧 JSON 为空".into());
+    }
     let left: Value = serde_json::from_str(left_s).map_err(|e| format!("左侧 JSON：{e}"))?;
     let right: Value = serde_json::from_str(right_s).map_err(|e| format!("右侧 JSON：{e}"))?;
     let mut diffs = Vec::new();
     walk("", &left, &right, &mut diffs);
+    Ok(JsonDiff {
+        same: diffs.is_empty(),
+        count: diffs.len(),
+        lines: diffs,
+    })
+}
+
+pub fn convert_all(input: &str) -> Result<Vec<(&'static str, String)>, String> {
+    let t = input.trim();
+    if t.is_empty() {
+        return Err("请在左右两侧分别输入 JSON".into());
+    }
+    let (left_s, right_s) = split_pair(t)?;
+    let diff = compare(left_s, right_s)?;
+    let diffs = diff.lines;
     if diffs.is_empty() {
         return Ok(vec![("结果", "相同".into()), ("差异数", "0".into())]);
     }
     let mut rows = vec![("差异数", diffs.len().to_string())];
     for (i, line) in diffs.iter().take(40).enumerate() {
         let label: &'static str = match i {
-            0 => "差异 1", 1 => "差异 2", 2 => "差异 3", 3 => "差异 4", 4 => "差异 5",
-            5 => "差异 6", 6 => "差异 7", 7 => "差异 8", 8 => "差异 9", 9 => "差异 10",
+            0 => "差异 1",
+            1 => "差异 2",
+            2 => "差异 3",
+            3 => "差异 4",
+            4 => "差异 5",
+            5 => "差异 6",
+            6 => "差异 7",
+            7 => "差异 8",
+            8 => "差异 9",
+            9 => "差异 10",
             _ => "差异+",
         };
         if i < 10 {
@@ -104,5 +138,10 @@ mod tests {
         let rows = convert_all("{\"a\":1}\n---\n{\"a\":2}").unwrap();
         assert_eq!(rows[0].1, "1");
         assert!(rows[1].1.contains('a'));
+        let diff = compare("{\"a\":1}", "{\"a\":2}").unwrap();
+        assert_eq!(diff.count, 1);
+        assert!(!diff.same);
+        assert!(compare("{\"a\":1}", "{\"a\":1}").unwrap().same);
+        assert!(compare("", "{\"a\":1}").is_err());
     }
 }

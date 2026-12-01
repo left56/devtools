@@ -1,13 +1,13 @@
 //! Password-based AES-256-GCM text encryption (offline).
 
 use aes_gcm::{
-    aead::{Aead, KeyInit},
     Aes256Gcm, Nonce,
+    aead::{Aead, KeyInit},
 };
 use base64::Engine;
+use devtools_core::{Availability, Category, NetworkUse, ToolMeta, ids};
 use rand::RngCore;
 use sha2::{Digest, Sha256};
-use devtools_core::{Availability, Category, NetworkUse, ToolMeta, ids};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EncryptMode {
@@ -35,7 +35,7 @@ pub fn meta() -> ToolMeta {
         id: ids::ENCRYPT,
         name: "Encrypt",
         category: Category::Security,
-        summary: "AES-256-GCM 文本加解密。口令独立填写；模式：加密 | 解密。密钥=SHA256(口令)，仅供学习。",
+        summary: "AES-256-GCM 文本加解密。口令独立填写；模式：加密 | 解密。密钥=SHA256(口令)。仅供学习，勿用于生产密钥或资产。",
         keywords: &["encrypt", "decrypt", "aes", "gcm", "加密", "解密"],
         network: NetworkUse::Offline,
         availability: Availability::Ready,
@@ -102,10 +102,7 @@ pub fn convert_mode(
             let text = String::from_utf8_lossy(&plain).into_owned();
             Ok(vec![
                 ("明文", text),
-                (
-                    "说明",
-                    "密钥由 SHA-256(口令) 派生；勿用于高安全场景".into(),
-                ),
+                ("说明", "密钥由 SHA-256(口令) 派生；勿用于高安全场景".into()),
             ])
         }
         EncryptMode::Encrypt => {

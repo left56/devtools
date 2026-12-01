@@ -5,9 +5,9 @@ use devtools_core::{Availability, Category, NetworkUse, ToolMeta, ids};
 pub fn meta() -> ToolMeta {
     ToolMeta {
         id: ids::RULER,
-        name: "Ruler",
+        name: "长度单位",
         category: Category::Graphics,
-        summary: "长度单位换算：px / rem / em / pt / in / cm / mm。屏幕叠尺（量图）未做。默认 1rem=16px。",
+        summary: "长度单位换算：px / rem / em / pt / in / cm / mm。默认 1rem = 16px。这不是屏幕叠尺。",
         keywords: &["ruler", "px", "rem", "em", "pt", "cm", "单位", "尺"],
         network: NetworkUse::Offline,
         availability: Availability::Ready,
@@ -49,9 +49,7 @@ fn split_value_unit(t: &str) -> Result<(f64, &str), String> {
     let units = ["rem", "em", "px", "pt", "in", "cm", "mm"];
     for u in units {
         if let Some(num) = t.strip_suffix(u) {
-            let v: f64 = num
-                .parse()
-                .map_err(|_| format!("无法解析数字：{num}"))?;
+            let v: f64 = num.parse().map_err(|_| format!("无法解析数字：{num}"))?;
             return Ok((v, u));
         }
     }

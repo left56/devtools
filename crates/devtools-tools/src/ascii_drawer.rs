@@ -5,9 +5,9 @@ use devtools_core::{Availability, Category, NetworkUse, ToolMeta, ids};
 pub fn meta() -> ToolMeta {
     ToolMeta {
         id: ids::ASCII_DRAW,
-        name: "ASCII text",
+        name: "ASCII 横幅（示意）",
         category: Category::Text,
-        summary: "简易 ASCII 横幅（内置极简 3 行字模，非完整 FIGlet）。",
+        summary: "示意级 3 行字模横幅，仅覆盖字母、数字和少量符号，不是完整 ASCII 画图或 FIGlet。",
         keywords: &["ascii", "banner", "figlet", "艺术字"],
         network: NetworkUse::Offline,
         availability: Availability::Ready,
@@ -63,7 +63,7 @@ fn glyph(ch: char) -> [&'static str; 3] {
 pub fn convert_all(input: &str) -> Result<Vec<(&'static str, String)>, String> {
     let t = input.trim();
     if t.is_empty() {
-        return Err("输入要绘制的短文本（建议 ≤ 16 字符）".into());
+        return Err("请输入短文本，例如 HELLO。仅 3 行示意字模，建议不超过 16 个字符。".into());
     }
     let chars: Vec<char> = t.chars().take(24).collect();
     let mut rows = [String::new(), String::new(), String::new()];

@@ -1,23 +1,22 @@
 //! RSA key pair generator (PEM).
 
 use crate::quantity;
+use devtools_core::{Availability, Category, NetworkUse, ToolMeta, ids};
 use rand::rngs::OsRng;
 use rsa::pkcs1::{EncodeRsaPrivateKey, EncodeRsaPublicKey, LineEnding};
 use rsa::{RsaPrivateKey, RsaPublicKey};
-use devtools_core::{Availability, Category, NetworkUse, ToolMeta, ids};
 
 pub fn meta() -> ToolMeta {
     ToolMeta {
         id: ids::RSA_KEYGEN,
         name: "RSA keygen",
         category: Category::Security,
-        summary: "生成 RSA PEM 密钥对（默认 2048）。点击生成；仅供开发调试。",
+        summary: "生成 RSA PEM 密钥对（默认 2048）。仅供学习，勿用于生产密钥或资产。",
         keywords: &["rsa", "pem", "keypair", "密钥"],
         network: NetworkUse::Offline,
         availability: Availability::Ready,
     }
 }
-
 
 /// Multiple keypairs (clamped 1..=5 — RSA is expensive).
 pub fn generate_many(bits: usize, qty: usize) -> Result<Vec<(&'static str, String)>, String> {
@@ -64,7 +63,10 @@ pub fn generate(bits: usize) -> Result<Vec<(&'static str, String)>, String> {
         ("位数", bits.to_string()),
         ("公钥 PEM", pub_pem),
         ("私钥 PEM", priv_pem),
-        ("警告", "私钥勿提交仓库；生产请用专用 KMS/openssl 流程".into()),
+        (
+            "警告",
+            "私钥勿提交仓库；生产请用专用 KMS/openssl 流程".into(),
+        ),
     ])
 }
 

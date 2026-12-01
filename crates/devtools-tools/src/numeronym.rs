@@ -7,7 +7,7 @@ pub fn meta() -> ToolMeta {
         id: ids::NUMERONYM,
         name: "Numeronym",
         category: Category::Text,
-        summary: "数字缩写：internationalization → i18n，kubernetes → k8s。",
+        summary: "把单词收成数字缩写，例如 internationalization → i18n，kubernetes → k8s。",
         keywords: &["numeronym", "i18n", "a11y", "k8s", "缩写"],
         network: NetworkUse::Offline,
         availability: Availability::Ready,
@@ -17,7 +17,7 @@ pub fn meta() -> ToolMeta {
 pub fn convert(input: &str) -> Result<String, String> {
     let t = input.trim();
     if t.is_empty() {
-        return Err("输入为空".into());
+        return Err("请输入单词，例如 internationalization（会变成 i18n）。".into());
     }
     let words: Vec<_> = t.split_whitespace().map(numeronym_word).collect();
     Ok(words.join(" "))

@@ -5,7 +5,7 @@ use devtools_core::{Availability, Category, NetworkUse, ToolMeta, ids};
 pub fn meta() -> ToolMeta {
     ToolMeta {
         id: ids::BINARY,
-        name: "Text binary",
+        name: "文本 ↔ 二进制",
         category: Category::Encoding,
         summary: "文本与二进制、十六进制、Unicode 码点互转。自动识别输入。",
         keywords: &["binary", "hex", "unicode", "二进制", "码点"],

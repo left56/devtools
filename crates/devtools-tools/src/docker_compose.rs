@@ -7,7 +7,7 @@ pub fn meta() -> ToolMeta {
         id: ids::DOCKER_RUN,
         name: "Docker run → Compose",
         category: Category::Data,
-        summary: "把 `docker run ...` 粗转为 docker-compose 片段（启发式）。",
+        summary: "把 docker run 粗转为 docker-compose 片段（启发式）。无法识别的参数会单独列出。",
         keywords: &["docker", "compose", "run", "容器"],
         network: NetworkUse::Offline,
         availability: Availability::Ready,
@@ -38,47 +38,55 @@ pub fn convert_all(input: &str) -> Result<Vec<(&'static str, String)>, String> {
     let mut restart = None;
     let mut detached = false;
     let mut command = Vec::new();
+    let mut unknown = Vec::new();
     while i < tokens.len() {
         let tok = &tokens[i];
+        if let Some((flag, value)) = tok.strip_prefix("--").and_then(|rest| rest.split_once('=')) {
+            let flag = format!("--{flag}");
+            match take_known_eq(
+                &flag,
+                value,
+                &mut name,
+                &mut ports,
+                &mut volumes,
+                &mut env,
+                &mut restart,
+            ) {
+                KnownEq::Handled => {}
+                KnownEq::Unknown => unknown.push(tok.clone()),
+            }
+            i += 1;
+            continue;
+        }
         match tok.as_str() {
             "-d" | "--detach" => {
                 detached = true;
                 i += 1;
             }
-            "--name" => {
-                name = tokens.get(i + 1).cloned();
-                i += 2;
-            }
-            "-p" | "--publish" => {
-                if let Some(p) = tokens.get(i + 1) {
-                    ports.push(p.clone());
-                }
-                i += 2;
-            }
-            "-v" | "--volume" => {
-                if let Some(v) = tokens.get(i + 1) {
-                    volumes.push(v.clone());
-                }
-                i += 2;
-            }
-            "-e" | "--env" => {
-                if let Some(e) = tokens.get(i + 1) {
-                    env.push(e.clone());
-                }
-                i += 2;
-            }
-            "--restart" => {
-                restart = tokens.get(i + 1).cloned();
-                i += 2;
-            }
-            _ if tok.starts_with('-') => {
-                // skip unknown flag (± value)
+            "--rm" | "-t" | "--tty" | "-i" | "--interactive" | "--privileged" | "--read-only"
+            | "-q" | "--quiet" | "--init" | "--no-healthcheck" => {
+                // Valid run flags with no Compose equivalent (or implicit).
                 i += 1;
-                if i < tokens.len() && !tokens[i].starts_with('-') && image.is_none() {
-                    // might be flag value; peek — if next looks like image later ok
-                    if !tokens[i].contains('/') && !tokens[i].contains(':') && tokens[i].len() < 3 {
+            }
+            "--name" => take_value(&tokens, &mut i, &mut name),
+            "-p" | "--publish" => take_push(&tokens, &mut i, &mut ports),
+            "-v" | "--volume" => take_push(&tokens, &mut i, &mut volumes),
+            "-e" | "--env" => take_push(&tokens, &mut i, &mut env),
+            "--restart" => take_value(&tokens, &mut i, &mut restart),
+            _ if tok.starts_with('-') => {
+                let flag = tok.clone();
+                i += 1;
+                if is_value_flag(&flag) {
+                    let value = tokens.get(i).cloned();
+                    if value.as_deref().is_some_and(|v| !v.starts_with('-')) {
+                        unknown.push(format!("{flag} {}", value.unwrap()));
                         i += 1;
+                    } else {
+                        unknown.push(format!("{flag}（缺参数）"));
                     }
+                } else {
+                    // Unknown bool-like flag: do not swallow the image name.
+                    unknown.push(flag);
                 }
             }
             _ => {
@@ -126,14 +134,119 @@ pub fn convert_all(input: &str) -> Result<Vec<(&'static str, String)>, String> {
     if !command.is_empty() {
         yaml.push_str(&format!(
             "    command: {}\n",
-            command.iter().map(|c| format!("\"{c}\"")).collect::<Vec<_>>().join(" ")
+            command
+                .iter()
+                .map(|c| format!("\"{c}\""))
+                .collect::<Vec<_>>()
+                .join(" ")
         ));
     }
-    Ok(vec![
+    let mut rows = vec![
         ("docker-compose.yml", yaml),
         ("服务名", service),
         ("镜像", image),
-    ])
+    ];
+    if !unknown.is_empty() {
+        rows.push((
+            "未识别的参数",
+            format!(
+                "{}（启发式转换已跳过这些参数，请在 compose 中手动核对）",
+                unknown.join("、")
+            ),
+        ));
+    }
+    Ok(rows)
+}
+
+const VALUE_FLAGS: &[&str] = &[
+    "--name",
+    "-p",
+    "--publish",
+    "-v",
+    "--volume",
+    "-e",
+    "--env",
+    "--restart",
+    "-w",
+    "--workdir",
+    "-u",
+    "--user",
+    "--network",
+    "--hostname",
+    "-h",
+    "-m",
+    "--memory",
+    "--cpus",
+    "--platform",
+    "--pull",
+    "--entrypoint",
+    "-l",
+    "--label",
+    "--add-host",
+    "--device",
+    "--tmpfs",
+    "--log-driver",
+    "--security-opt",
+    "--link",
+    "--expose",
+    "--runtime",
+    "--env-file",
+    "--mount",
+    "--dns",
+    "--ip",
+    "--mac-address",
+    "--shm-size",
+    "--gpus",
+    "--pid",
+    "--ipc",
+    "--uts",
+    "--sysctl",
+    "--ulimit",
+    "--cap-add",
+    "--cap-drop",
+    "--network-alias",
+    "--hostname",
+];
+
+fn is_value_flag(flag: &str) -> bool {
+    VALUE_FLAGS.iter().any(|k| *k == flag)
+}
+
+fn take_value(tokens: &[String], i: &mut usize, dest: &mut Option<String>) {
+    *dest = tokens.get(*i + 1).cloned();
+    *i += 2;
+}
+
+fn take_push(tokens: &[String], i: &mut usize, dest: &mut Vec<String>) {
+    if let Some(v) = tokens.get(*i + 1) {
+        dest.push(v.clone());
+    }
+    *i += 2;
+}
+
+enum KnownEq {
+    Handled,
+    Unknown,
+}
+
+fn take_known_eq(
+    flag: &str,
+    value: &str,
+    name: &mut Option<String>,
+    ports: &mut Vec<String>,
+    volumes: &mut Vec<String>,
+    env: &mut Vec<String>,
+    restart: &mut Option<String>,
+) -> KnownEq {
+    match flag {
+        "--name" => *name = Some(value.to_string()),
+        "-p" | "--publish" => ports.push(value.to_string()),
+        "-v" | "--volume" => volumes.push(value.to_string()),
+        "-e" | "--env" => env.push(value.to_string()),
+        "--restart" => *restart = Some(value.to_string()),
+        _ => return KnownEq::Unknown,
+    }
+    KnownEq::Handled
 }
 
 fn tokenize(s: &str) -> Vec<String> {
@@ -171,12 +284,27 @@ mod tests {
     use super::*;
     #[test]
     fn typical_run() {
-        let rows = convert_all(
-            "docker run -d --name web -p 8080:80 -e FOO=bar nginx:alpine",
-        )
-        .unwrap();
+        let rows =
+            convert_all("docker run -d --name web -p 8080:80 -e FOO=bar nginx:alpine").unwrap();
         assert!(rows[0].1.contains("image: nginx:alpine"));
         assert!(rows[0].1.contains("8080:80"));
         assert!(rows[0].1.contains("FOO"));
+        assert!(!rows.iter().any(|(l, _)| *l == "未识别的参数"));
+    }
+
+    #[test]
+    fn lists_unrecognized_flags() {
+        let rows =
+            convert_all("docker run --rm --gpus all --network host --unknown-flag nginx:alpine")
+                .unwrap();
+        let note = rows
+            .iter()
+            .find(|(l, _)| *l == "未识别的参数")
+            .map(|(_, v)| v.as_str())
+            .expect("expected unrecognized row");
+        assert!(note.contains("--gpus all"), "{note}");
+        assert!(note.contains("--network host"), "{note}");
+        assert!(note.contains("--unknown-flag"), "{note}");
+        assert!(rows[0].1.contains("image: nginx:alpine"));
     }
 }

@@ -2,15 +2,15 @@
 
 use crate::quantity;
 use bip39::{Language, Mnemonic};
-use rand::RngCore;
 use devtools_core::{Availability, Category, NetworkUse, ToolMeta, ids};
+use rand::RngCore;
 
 pub fn meta() -> ToolMeta {
     ToolMeta {
         id: ids::BIP39,
         name: "BIP39",
         category: Category::Security,
-        summary: "BIP39 助记词生成/校验（英文）。学习用，不是钱包；勿用于真实资产。",
+        summary: "BIP39 助记词生成与校验（英文）。仅供学习，勿用于生产密钥或资产。不是钱包。",
         keywords: &["bip39", "mnemonic", "seed", "助记词"],
         network: NetworkUse::Offline,
         availability: Availability::Ready,
@@ -37,7 +37,6 @@ pub fn convert_all(input: &str) -> Result<Vec<(&'static str, String)>, String> {
         Err(e) => Err(format!("无效助记词：{e}")),
     }
 }
-
 
 pub fn generate_many(words: usize, qty: usize) -> Result<Vec<(&'static str, String)>, String> {
     let n = quantity::clamp(qty);

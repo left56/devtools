@@ -8,7 +8,7 @@ pub fn meta() -> ToolMeta {
         id: ids::WIFI_QR,
         name: "Wi‑Fi QR",
         category: Category::Generators,
-        summary: "生成 WIFI: 连接串与 SVG 预览。输入：SSID\\n加密\\n密码（加密=WPA/WEP/nopass）。无 ASCII。",
+        summary: "生成 WIFI 连接串与二维码预览。输入三行：SSID、加密（WPA/WEP/nopass）、密码。",
         keywords: &["wifi", "qr", "wpa", "无线"],
         network: NetworkUse::Offline,
         availability: Availability::Ready,
@@ -16,7 +16,11 @@ pub fn meta() -> ToolMeta {
 }
 
 pub fn convert_all(input: &str) -> Result<Vec<(&'static str, String)>, String> {
-    let lines: Vec<_> = input.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let lines: Vec<_> = input
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
     if lines.is_empty() {
         return Err("格式：第1行 SSID，第2行 WPA/WEP/nopass，第3行密码".into());
     }
@@ -26,7 +30,11 @@ pub fn convert_all(input: &str) -> Result<Vec<(&'static str, String)>, String> {
     let auth_u = auth.to_ascii_uppercase();
     let t = match auth_u.as_str() {
         "WPA" | "WPA2" | "WEP" | "NOPASS" => {
-            if auth_u == "NOPASS" { "nopass" } else { auth }
+            if auth_u == "NOPASS" {
+                "nopass"
+            } else {
+                auth
+            }
         }
         _ => auth,
     };

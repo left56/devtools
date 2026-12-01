@@ -8,40 +8,110 @@ pub fn meta() -> ToolMeta {
         id: ids::COLOR_PALETTES,
         name: "Color Palettes",
         category: Category::Graphics,
-        summary: "从种子色生成互补 / 类似 / 三元组 / 单色阶；色盘点选 + 色块预览。",
+        summary: "从种子色生成互补、类似、三元组与单色阶，以色块预览并可复制 HEX。",
         keywords: &["palette", "color", "complementary", "色板", "配色"],
         network: NetworkUse::Offline,
         availability: Availability::Ready,
     }
 }
 
-pub fn convert_all(input: &str) -> Result<Vec<(&'static str, String)>, String> {
-    let rows = color_tool::convert_all(input)?;
+pub const DEFAULT_SEED: &str = "#3366CC";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaletteColor {
+    pub label: &'static str,
+    pub hex: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaletteGroup {
+    pub title: &'static str,
+    pub colors: Vec<PaletteColor>,
+}
+
+/// Parse a seed color (empty → default example seed) and build scheme groups.
+pub fn generate(input: &str) -> Result<(String, Vec<PaletteGroup>), String> {
+    let seed_in = input.trim();
+    let used_default = seed_in.is_empty();
+    let source = if used_default { DEFAULT_SEED } else { seed_in };
+    let rows = color_tool::convert_all(source)?;
     let hex = rows
         .iter()
         .find(|(k, _)| *k == "HEX")
         .map(|(_, v)| v.clone())
-        .ok_or_else(|| "无法解析颜色".to_string())?;
+        .ok_or_else(|| "无法解析颜色。请输入 HEX、rgb() 或 hsl()，例如 #3366CC。".to_string())?;
     let rgb = parse_hex_rgb(&hex)?;
     let (h, s, l) = rgb_to_hsl(rgb);
-
-    let mut out = vec![("种子", hex.clone())];
-    out.push(("互补", hsl_to_hex((h + 180.0) % 360.0, s, l)));
-    out.push(("类似 −30°", hsl_to_hex((h + 330.0) % 360.0, s, l)));
-    out.push(("类似 +30°", hsl_to_hex((h + 30.0) % 360.0, s, l)));
-    out.push(("三元 +120°", hsl_to_hex((h + 120.0) % 360.0, s, l)));
-    out.push(("三元 +240°", hsl_to_hex((h + 240.0) % 360.0, s, l)));
-    for (i, factor) in [0.2_f64, 0.35, 0.5, 0.65, 0.8].into_iter().enumerate() {
-        out.push((
-            label_mono(i),
-            hsl_to_hex(h, s, factor.clamp(0.05, 0.95)),
-        ));
-    }
-    Ok(out)
+    let seed = PaletteColor {
+        label: if used_default {
+            "示例种子"
+        } else {
+            "种子"
+        },
+        hex: hex.clone(),
+    };
+    let groups = vec![
+        PaletteGroup {
+            title: "种子",
+            colors: vec![seed],
+        },
+        PaletteGroup {
+            title: "互补",
+            colors: vec![PaletteColor {
+                label: "互补",
+                hex: hsl_to_hex((h + 180.0) % 360.0, s, l),
+            }],
+        },
+        PaletteGroup {
+            title: "类似色（±30°）",
+            colors: vec![
+                PaletteColor {
+                    label: "类似 −30°",
+                    hex: hsl_to_hex((h + 330.0) % 360.0, s, l),
+                },
+                PaletteColor {
+                    label: "类似 +30°",
+                    hex: hsl_to_hex((h + 30.0) % 360.0, s, l),
+                },
+            ],
+        },
+        PaletteGroup {
+            title: "三元组",
+            colors: vec![
+                PaletteColor {
+                    label: "三元 +120°",
+                    hex: hsl_to_hex((h + 120.0) % 360.0, s, l),
+                },
+                PaletteColor {
+                    label: "三元 +240°",
+                    hex: hsl_to_hex((h + 240.0) % 360.0, s, l),
+                },
+            ],
+        },
+        PaletteGroup {
+            title: "单色阶",
+            colors: [0.2_f64, 0.35, 0.5, 0.65, 0.8]
+                .into_iter()
+                .enumerate()
+                .map(|(i, factor)| PaletteColor {
+                    label: ["单色 1", "单色 2", "单色 3", "单色 4", "单色 5"][i],
+                    hex: hsl_to_hex(h, s, factor.clamp(0.05, 0.95)),
+                })
+                .collect(),
+        },
+    ];
+    Ok((hex, groups))
 }
 
-fn label_mono(i: usize) -> &'static str {
-    ["单色 1", "单色 2", "单色 3", "单色 4", "单色 5"][i]
+pub fn convert_all(input: &str) -> Result<Vec<(&'static str, String)>, String> {
+    let (_seed, groups) = generate(input)?;
+    let mut out = Vec::new();
+    for group in groups {
+        for color in group.colors {
+            out.push((color.label, color.hex));
+        }
+    }
+    Ok(out)
 }
 
 fn parse_hex_rgb(hex: &str) -> Result<Rgb, String> {
@@ -110,5 +180,15 @@ mod tests {
         let rows = convert_all("#3366cc").unwrap();
         assert!(rows.len() >= 8);
         assert!(rows[0].1.starts_with('#'));
+        let (seed, groups) = generate("#3366cc").unwrap();
+        assert_eq!(seed, rows[0].1);
+        assert!(groups.iter().any(|g| g.title == "互补"));
+        assert!(
+            groups
+                .iter()
+                .any(|g| g.title == "单色阶" && g.colors.len() == 5)
+        );
+        let (default_seed, _) = generate("").unwrap();
+        assert_eq!(default_seed, generate(DEFAULT_SEED).unwrap().0);
     }
 }

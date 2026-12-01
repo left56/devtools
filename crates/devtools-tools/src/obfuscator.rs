@@ -7,7 +7,7 @@ pub fn meta() -> ToolMeta {
         id: ids::OBFUSCATE,
         name: "String obfuscator",
         category: Category::Text,
-        summary: "遮罩字符串中间部分，便于截图分享。",
+        summary: "遮罩字符串中间部分，便于截图分享。结果区会预览遮罩后的字符串。",
         keywords: &["obfuscate", "mask", "redact", "遮罩", "脱敏"],
         network: NetworkUse::Offline,
         availability: Availability::Ready,
@@ -16,7 +16,7 @@ pub fn meta() -> ToolMeta {
 
 pub fn convert_all(input: &str) -> Result<Vec<(&'static str, String)>, String> {
     if input.is_empty() {
-        return Err("输入为空".into());
+        return Err("请输入要遮罩的字符串，例如邮箱或密钥。".into());
     }
     Ok(vec![
         ("保留两端 1", mask(input, 1)),

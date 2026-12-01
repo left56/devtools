@@ -24,9 +24,9 @@ impl SvgMode {
 pub fn meta() -> ToolMeta {
     ToolMeta {
         id: ids::SVG_EDIT,
-        name: "SVG Editor",
+        name: "SVG 格式化",
         category: Category::Graphics,
-        summary: "SVG 美化 / 压缩，结果区可预览。完整路径编辑器 / GPU 画布未做。",
+        summary: "美化或压缩 SVG 源码。不是路径或画布编辑器。",
         keywords: &["svg", "vector", "minify", "beautify", "矢量"],
         network: NetworkUse::Offline,
         availability: Availability::Ready,
@@ -65,11 +65,7 @@ fn minify(input: &str) -> String {
                 out.push('>');
             }
             c if c.is_whitespace() => {
-                if in_tag
-                    && !out.ends_with('<')
-                    && !out.ends_with(' ')
-                    && !out.ends_with('=')
-                {
+                if in_tag && !out.ends_with('<') && !out.ends_with(' ') && !out.ends_with('=') {
                     space_pending = true;
                 }
                 // drop text-node whitespace runs between tags
