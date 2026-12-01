@@ -1,5 +1,5 @@
 use devtools_tools::base64::{self as b64, Alphabet, Base64Mode};
-use rune::{El, TextEdit, TextStyle, Tx, col, el, row, text};
+use rune::{El, TextEdit, Tx};
 use rune_kit::Kit;
 
 use crate::app::App;
@@ -61,95 +61,93 @@ impl Base64State {
 
 pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
     let kind = if s.base64.ok {
-        StatusKind::Success
+        if s.base64.input.text.is_empty() {
+            StatusKind::Neutral
+        } else {
+            StatusKind::Success
+        }
     } else {
         StatusKind::Error
     };
-    widgets::pane(
+
+    let mode_chips = widgets::cluster(
         theme,
         k,
-        col()
-            .w_full()
-            .h_full()
-            .gap(10.0)
-            .child(
-                row()
-                    .w_full()
-                    .gap(8.0)
-                    .center_y()
-                    .child(
-                        text("Base64")
-                            .font(TextStyle::new(18.0, 600.0))
-                            .color(theme.text),
-                    )
-                    .child(widgets::status_pill(
-                        theme,
-                        k,
-                        s.base64.status.clone(),
-                        kind,
-                    ))
-                    .child(el().grow(1.0)),
-            )
-            .child(widgets::toolbar([
-                row()
-                    .gap(6.0)
-                    .center_y()
-                    .children(Base64Mode::ALL.iter().map(|mode| {
-                        let mode = *mode;
-                        widgets::chip(
-                            theme,
-                            k,
-                            mode.label(),
-                            s.base64.mode == mode,
-                            move |s: &mut App| {
-                                s.base64.mode = mode;
-                                s.base64.convert();
-                            },
-                        )
-                    })),
-                row()
-                    .gap(6.0)
-                    .center_y()
-                    .children(Alphabet::ALL.iter().map(|alpha| {
-                        let alpha = *alpha;
-                        widgets::chip(
-                            theme,
-                            k,
-                            alpha.label(),
-                            s.base64.alphabet == alpha,
-                            move |s: &mut App| {
-                                s.base64.alphabet = alpha;
-                                s.base64.convert();
-                            },
-                        )
-                    })),
-                widgets::secondary_button(
-                    k,
-                    "粘贴",
-                    widgets::clipboard_into(widgets::PasteTarget::Base64),
-                ),
-                widgets::secondary_button(k, "清空", |s: &mut App, _| {
-                    s.base64.input.replace_text("");
+        Base64Mode::ALL.iter().map(|mode| {
+            let mode = *mode;
+            widgets::chip(
+                theme,
+                k,
+                mode.label(),
+                s.base64.mode == mode,
+                move |s: &mut App| {
+                    s.base64.mode = mode;
                     s.base64.convert();
-                }),
-                widgets::secondary_button(k, "复制结果", |s: &mut App, tx: &mut Tx| {
-                    tx.copy(s.base64.output.text.clone());
-                    s.notice = "已复制（保留换行）".into();
-                }),
-            ]))
-            .child(widgets::section_label(theme, "输入"))
-            .child(
-                widgets::input_area(
+                },
+            )
+        }),
+    );
+    let alpha_chips = widgets::cluster(
+        theme,
+        k,
+        Alphabet::ALL.iter().map(|alpha| {
+            let alpha = *alpha;
+            widgets::chip(
+                theme,
+                k,
+                alpha.label(),
+                s.base64.alphabet == alpha,
+                move |s: &mut App| {
+                    s.base64.alphabet = alpha;
+                    s.base64.convert();
+                },
+            )
+        }),
+    );
+
+    let paste = widgets::ghost_button_tx(
+        k,
+        format!("粘贴 {}", widgets::paste_hint()),
+        widgets::clipboard_into(widgets::PasteTarget::Base64),
+    );
+    let clear = widgets::ghost_button(k, "清空", |s: &mut App| {
+        s.base64.input.replace_text("");
+        s.base64.convert();
+    });
+    let copy = widgets::copy_icon_button(k, |s: &mut App, tx: &mut Tx| {
+        tx.copy(s.base64.output.text.clone());
+        s.notice = "已复制（保留换行）".into();
+    });
+
+    widgets::tool_page(
+        theme,
+        k,
+        "Base64",
+        "编码或解码 Base64，可选标准或 URL-safe 字母表。",
+        widgets::status_pill(theme, k, s.base64.status.clone(), kind),
+        widgets::toolbar_bar([mode_chips, alpha_chips], [paste, clear]),
+        widgets::split_workbench(
+            widgets::io_pane(
+                theme,
+                k,
+                "输入",
+                None,
+                widgets::editor_area(
                     k,
                     &s.base64.input,
                     "输入原文或 Base64…",
-                    8,
+                    12,
                     |s: &mut App| &mut s.base64.input,
                     |s, _| s.base64.convert(),
-                )
-                .grow(1.0),
-            )
-            .child(widgets::section_label(theme, "结果"))
-            .child(widgets::output_area(k, &s.base64.output, 8).grow(1.0)),
+                ),
+            ),
+            widgets::io_pane(
+                theme,
+                k,
+                "结果",
+                Some(copy),
+                widgets::output_editor(k, &s.base64.output, 12),
+            ),
+        ),
     )
 }

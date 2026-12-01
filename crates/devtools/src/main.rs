@@ -73,6 +73,14 @@ fn scene_dark_json_tree(s: &mut App) {
     s.json.mode = tools::JsonMode::Tree;
 }
 
+fn scene_light_json_tree(s: &mut App) {
+    s.theme_override = Some(false);
+    s.select_tool(devtools_core::ids::JSON);
+    s.json.input.replace_text(LONG_JSON);
+    s.json.preview_status();
+    s.json.mode = tools::JsonMode::Tree;
+}
+
 fn scene_dark_color(s: &mut App) {
     s.theme_override = Some(true);
     s.select_tool(devtools_core::ids::COLOR);
@@ -119,6 +127,12 @@ fn scene_dark_palette(s: &mut App) {
     s.toggle_palette();
 }
 
+fn scene_light_palette(s: &mut App) {
+    s.theme_override = Some(false);
+    s.select_tool(devtools_core::ids::JSON);
+    s.toggle_palette();
+}
+
 fn scene_placeholder(s: &mut App) {
     s.theme_override = Some(true);
     s.select_tool(devtools_core::ids::HASH);
@@ -130,6 +144,7 @@ const SCENES: &[(&str, fn(&mut App))] = &[
     ("dark-json", scene_dark_json),
     ("light-json", scene_light_json),
     ("dark-json-tree", scene_dark_json_tree),
+    ("light-json-tree", scene_light_json_tree),
     ("dark-color", scene_dark_color),
     ("light-color", scene_light_color),
     ("dark-base64", scene_dark_base64),
@@ -137,5 +152,6 @@ const SCENES: &[(&str, fn(&mut App))] = &[
     ("dark-data-format", scene_dark_data_format),
     ("light-data-format", scene_light_data_format),
     ("dark-palette", scene_dark_palette),
+    ("light-palette", scene_light_palette),
     ("placeholder", scene_placeholder),
 ];

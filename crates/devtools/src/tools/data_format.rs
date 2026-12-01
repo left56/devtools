@@ -1,5 +1,5 @@
 use devtools_tools::data_format::{self as df, FormatKind};
-use rune::{El, TextEdit, TextStyle, Tx, col, el, row, text};
+use rune::{El, TextEdit, Tx};
 use rune_kit::Kit;
 
 use crate::app::App;
@@ -57,7 +57,11 @@ impl DataFormatState {
 
 pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
     let kind = if s.data_format.ok {
-        StatusKind::Success
+        if s.data_format.input.text.trim().is_empty() {
+            StatusKind::Neutral
+        } else {
+            StatusKind::Success
+        }
     } else {
         StatusKind::Error
     };
@@ -99,69 +103,55 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
         )
     });
 
-    widgets::pane(
+    let paste = widgets::ghost_button_tx(
+        k,
+        format!("粘贴 {}", widgets::paste_hint()),
+        widgets::clipboard_into(widgets::PasteTarget::DataFormat),
+    );
+    let clear = widgets::ghost_button(k, "清空", |s: &mut App| {
+        s.data_format.input.replace_text("");
+        s.data_format.convert();
+    });
+    let copy = widgets::copy_icon_button(k, |s: &mut App, tx: &mut Tx| {
+        tx.copy(s.data_format.output.text.clone());
+        s.notice = "已复制（保留换行）".into();
+    });
+
+    widgets::tool_page(
         theme,
         k,
-        col()
-            .w_full()
-            .h_full()
-            .gap(10.0)
-            .child(
-                row()
-                    .w_full()
-                    .gap(8.0)
-                    .center_y()
-                    .child(
-                        text("数据格式")
-                            .font(TextStyle::new(18.0, 600.0))
-                            .color(theme.text),
-                    )
-                    .child(widgets::status_pill(
-                        theme,
-                        k,
-                        s.data_format.status.clone(),
-                        kind,
-                    ))
-                    .child(el().grow(1.0)),
-            )
-            .child(widgets::toolbar([
-                row()
-                    .gap(6.0)
-                    .center_y()
-                    .child(widgets::section_label(theme, "输入"))
-                    .children(input_chips),
-                row()
-                    .gap(6.0)
-                    .center_y()
-                    .child(widgets::section_label(theme, "输出"))
-                    .children(output_chips),
-                widgets::secondary_button(
-                    k,
-                    "粘贴",
-                    widgets::clipboard_into(widgets::PasteTarget::DataFormat),
-                ),
-                widgets::secondary_button(k, "清空", |s: &mut App, _| {
-                    s.data_format.input.replace_text("");
-                    s.data_format.convert();
-                }),
-                widgets::secondary_button(k, "复制结果", |s: &mut App, tx: &mut Tx| {
-                    tx.copy(s.data_format.output.text.clone());
-                    s.notice = "已复制（保留换行）".into();
-                }),
-            ]))
-            .child(widgets::section_label(theme, "输入"))
-            .child(
-                widgets::input_area(
+        "数据格式",
+        "在 JSON、YAML、TOML 与 XML 之间转换。",
+        widgets::status_pill(theme, k, s.data_format.status.clone(), kind),
+        widgets::toolbar_bar(
+            [
+                widgets::cluster(theme, k, input_chips),
+                widgets::cluster(theme, k, output_chips),
+            ],
+            [paste, clear],
+        ),
+        widgets::split_workbench(
+            widgets::io_pane(
+                theme,
+                k,
+                "输入",
+                None,
+                widgets::editor_area(
                     k,
                     &s.data_format.input,
                     "粘贴 JSON / YAML / TOML / XML…",
-                    8,
+                    12,
                     |s: &mut App| &mut s.data_format.input,
                     |s, _| s.data_format.convert(),
-                )
-                .grow(1.0),
-            )
-            .child(widgets::section_label(theme, "结果（长行自动换行）"))
-            .child(widgets::output_area(k, &s.data_format.output, 8).grow(1.0)),
+                ),
+            ),
+            widgets::io_pane(
+                theme,
+                k,
+                "结果",
+                Some(copy),
+                widgets::output_editor(k, &s.data_format.output, 12),
+            ),
+        ),
     )
 }

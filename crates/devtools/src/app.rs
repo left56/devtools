@@ -9,13 +9,20 @@ use crate::prefs::{self, Prefs};
 use crate::theme::Theme;
 use crate::tools::{self, Base64State, ColorState, DataFormatState, JsonState};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SidebarGroup {
+    Favorites,
+    Recents,
+    Category(Category),
+}
+
 pub struct App {
     pub registry: Registry,
     pub prefs: Prefs,
     pub selected: &'static str,
     pub sidebar_collapsed: bool,
+    pub sidebar_group: SidebarGroup,
     pub sidebar_query: TextEdit,
-    pub collapsed_categories: BTreeSet<&'static str>,
     pub palette_open: bool,
     pub palette_query: TextEdit,
     pub palette_index: usize,
@@ -36,8 +43,8 @@ impl App {
             prefs: prefs::load(),
             selected: ids::JSON,
             sidebar_collapsed: false,
+            sidebar_group: SidebarGroup::Category(Category::Data),
             sidebar_query: TextEdit::new(""),
-            collapsed_categories: BTreeSet::new(),
             palette_open: false,
             palette_query: TextEdit::new(""),
             palette_index: 0,
@@ -54,6 +61,11 @@ impl App {
         self.theme_override.unwrap_or(system_dark)
     }
 
+    pub fn set_dark(&mut self, dark: bool) {
+        self.theme_override = Some(dark);
+    }
+
+    #[allow(dead_code)]
     pub fn selected_meta(&self) -> Option<&ToolMeta> {
         self.registry.get(self.selected)
     }
@@ -63,6 +75,9 @@ impl App {
             return;
         };
         self.selected = tool.id;
+        if matches!(self.sidebar_group, SidebarGroup::Category(_)) {
+            self.sidebar_group = SidebarGroup::Category(tool.category);
+        }
         self.prefs.touch_recent(tool.id);
         if let Err(err) = prefs::save(&self.prefs) {
             eprintln!("devtools: failed to save prefs: {err}");
@@ -87,10 +102,10 @@ impl App {
         };
     }
 
-    pub fn toggle_category(&mut self, id: &'static str) {
-        if !self.collapsed_categories.remove(id) {
-            self.collapsed_categories.insert(id);
-        }
+    pub fn set_sidebar_group(&mut self, group: SidebarGroup) {
+        self.sidebar_group = group;
+        self.sidebar_query.replace_text("");
+        self.sidebar_collapsed = false;
     }
 
     pub fn toggle_palette(&mut self) {
@@ -129,6 +144,17 @@ impl App {
         ordered
     }
 
+    pub fn palette_recent_count(&self) -> usize {
+        if !self.palette_query.text.trim().is_empty() {
+            return 0;
+        }
+        self.prefs
+            .recent_ids()
+            .into_iter()
+            .filter(|id| self.registry.get(id).is_some())
+            .count()
+    }
+
     pub fn palette_move(&mut self, delta: i32) {
         let n = self.palette_tools().len();
         if n == 0 {
@@ -151,6 +177,34 @@ impl App {
             .into_iter()
             .copied()
             .collect()
+    }
+
+    pub fn group_tools(&self) -> (String, Vec<ToolMeta>) {
+        let query = self.sidebar_query.text.trim();
+        if !query.is_empty() {
+            return ("搜索结果".into(), self.sidebar_tools(None));
+        }
+        match self.sidebar_group {
+            SidebarGroup::Favorites => {
+                let tools = self
+                    .prefs
+                    .favorites
+                    .iter()
+                    .filter_map(|id| self.registry.get(id).copied())
+                    .collect();
+                ("收藏".into(), tools)
+            }
+            SidebarGroup::Recents => {
+                let tools = self
+                    .prefs
+                    .recent_ids()
+                    .into_iter()
+                    .filter_map(|id| self.registry.get(id).copied())
+                    .collect();
+                ("最近".into(), tools)
+            }
+            SidebarGroup::Category(cat) => (cat.label().into(), self.sidebar_tools(Some(cat))),
+        }
     }
 }
 
