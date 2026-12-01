@@ -1,5 +1,9 @@
 # Vendored dependency patches
 
+> On the `feat/rune-ui` branch the app no longer depends on GPUI, so these
+> local patches are **not** applied in the workspace `Cargo.toml`. They are
+> kept so `main` (and a possible return to GPUI) can still use them.
+
 ## xattr-0.2.3
 
 `gpui` 0.2.2 pulls `zed-async-tar` → `xattr 0.2`. On Linux, `libc` 0.2.191 no

@@ -1,77 +1,141 @@
-//! Native offline developer workbench.
+//! Native offline developer workbench — Rune UI preview.
 
-mod actions;
+mod app;
 mod prefs;
-mod buffer;
-mod json_run;
-mod batch_workbench;
-mod inspector_workbench;
-mod json_workbench;
-mod log_workbench;
-mod network_workbench;
-mod text_field;
+mod shell;
 mod theme;
-mod icons;
-mod transform_workbench;
-mod tree_state;
-mod ui;
-mod workspace;
+mod tools;
+mod widgets;
 
-use gpui::{
-    App, Application, Bounds, TitlebarOptions, WindowBounds, WindowOptions, prelude::*, px, size,
-};
-use workspace::Workspace;
+use rune::{AppSpec, KeyEvent, Tx};
+
+use app::App;
+
+fn view(s: &App, cx: &mut rune::Cx<App>) -> rune::El {
+    shell::view(s, cx)
+}
+
+fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    app::on_key(s, ev, tx)
+}
 
 fn main() {
-    Application::new().run(|cx: &mut App| {
-        actions::bind(cx);
-        cx.on_window_closed(|cx| {
-            if cx.windows().is_empty() {
-                cx.quit();
-            }
-        })
-        .detach();
-
-        let bounds = Bounds::centered(None, size(px(1240.), px(780.)), cx);
-        let window = cx
-            .open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    window_min_size: Some(size(px(860.), px(560.))),
-                    titlebar: Some(titlebar_options()),
-                    focus: true,
-                    ..WindowOptions::default()
-                },
-                |window, cx| cx.new(|cx| Workspace::new(window, cx)),
-            )
-            .expect("open the main window");
-        window
-            .update(cx, |workspace, window, cx| {
-                workspace.focus_editor(window, cx)
-            })
-            .expect("focus the JSON editor");
-        cx.activate(true);
+    rune::run(AppSpec::<App> {
+        min_size: Some((860.0, 560.0)),
+        scenes: SCENES,
+        on_key: Some(on_key),
+        ..AppSpec::new("Devtools", (1240.0, 780.0), App::init, view)
     });
 }
 
-fn titlebar_options() -> TitlebarOptions {
-    #[cfg(target_os = "macos")]
-    {
-        use gpui::point;
-        TitlebarOptions {
-            title: Some("Devtools".into()),
-            appears_transparent: true,
-            traffic_light_position: Some(point(px(12.), px(14.))),
-        }
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        // Normal decorated window on Linux/Windows. No transparent titlebar
-        // fusion and no traffic-light inset — those are macOS-only.
-        TitlebarOptions {
-            title: Some("Devtools".into()),
-            appears_transparent: false,
-            traffic_light_position: None,
-        }
-    }
+const LONG_JSON: &str = r#"{
+  "name": "devtools",
+  "note": "This is a deliberately long single-line string that should wrap in the JSON output pane instead of overflowing the workbench: https://example.com/very/long/path/to/a/resource?query=abcdefghijklmnopqrstuvwxyz0123456789",
+  "items": [1, 2, 3],
+  "nested": {"ok": true, "count": 2}
+}"#;
+
+const SAMPLE_JSON: &str = r#"{"hello":"world","items":[1,2,3],"nested":{"ok":true}}"#;
+
+fn scene_dark_shell(s: &mut App) {
+    s.theme_override = Some(true);
+    s.select_tool(devtools_core::ids::JSON);
+    s.json.input.replace_text(SAMPLE_JSON);
+    s.json.preview_status();
 }
+
+fn scene_light_shell(s: &mut App) {
+    s.theme_override = Some(false);
+    s.select_tool(devtools_core::ids::JSON);
+    s.json.input.replace_text(SAMPLE_JSON);
+    s.json.preview_status();
+}
+
+fn scene_dark_json(s: &mut App) {
+    s.theme_override = Some(true);
+    s.select_tool(devtools_core::ids::JSON);
+    s.json.input.replace_text(LONG_JSON);
+    s.json.format();
+}
+
+fn scene_light_json(s: &mut App) {
+    s.theme_override = Some(false);
+    s.select_tool(devtools_core::ids::JSON);
+    s.json.input.replace_text(LONG_JSON);
+    s.json.format();
+}
+
+fn scene_dark_json_tree(s: &mut App) {
+    s.theme_override = Some(true);
+    s.select_tool(devtools_core::ids::JSON);
+    s.json.input.replace_text(LONG_JSON);
+    s.json.preview_status();
+    s.json.mode = tools::JsonMode::Tree;
+}
+
+fn scene_dark_color(s: &mut App) {
+    s.theme_override = Some(true);
+    s.select_tool(devtools_core::ids::COLOR);
+}
+
+fn scene_light_color(s: &mut App) {
+    s.theme_override = Some(false);
+    s.select_tool(devtools_core::ids::COLOR);
+}
+
+fn scene_dark_base64(s: &mut App) {
+    s.theme_override = Some(true);
+    s.select_tool(devtools_core::ids::BASE64);
+    s.base64.input.replace_text("hello world");
+    s.base64.convert();
+}
+
+fn scene_light_base64(s: &mut App) {
+    s.theme_override = Some(false);
+    s.select_tool(devtools_core::ids::BASE64);
+    s.base64.input.replace_text("hello world");
+    s.base64.convert();
+}
+
+fn scene_dark_data_format(s: &mut App) {
+    s.theme_override = Some(true);
+    s.select_tool(devtools_core::ids::DATA_FORMAT);
+    s.data_format.input.replace_text(SAMPLE_JSON);
+    s.data_format.output_kind = devtools_tools::data_format::FormatKind::Yaml;
+    s.data_format.convert();
+}
+
+fn scene_light_data_format(s: &mut App) {
+    s.theme_override = Some(false);
+    s.select_tool(devtools_core::ids::DATA_FORMAT);
+    s.data_format.input.replace_text(SAMPLE_JSON);
+    s.data_format.output_kind = devtools_tools::data_format::FormatKind::Yaml;
+    s.data_format.convert();
+}
+
+fn scene_dark_palette(s: &mut App) {
+    s.theme_override = Some(true);
+    s.select_tool(devtools_core::ids::JSON);
+    s.toggle_palette();
+}
+
+fn scene_placeholder(s: &mut App) {
+    s.theme_override = Some(true);
+    s.select_tool(devtools_core::ids::HASH);
+}
+
+const SCENES: &[(&str, fn(&mut App))] = &[
+    ("dark-shell", scene_dark_shell),
+    ("light-shell", scene_light_shell),
+    ("dark-json", scene_dark_json),
+    ("light-json", scene_light_json),
+    ("dark-json-tree", scene_dark_json_tree),
+    ("dark-color", scene_dark_color),
+    ("light-color", scene_light_color),
+    ("dark-base64", scene_dark_base64),
+    ("light-base64", scene_light_base64),
+    ("dark-data-format", scene_dark_data_format),
+    ("light-data-format", scene_light_data_format),
+    ("dark-palette", scene_dark_palette),
+    ("placeholder", scene_placeholder),
+];

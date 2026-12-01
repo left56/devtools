@@ -1,10 +1,15 @@
 # Devtools
 
-原生、离线优先的开发者工具箱。界面基于 [GPUI](https://gpui.rs/)，把 JSON、编码、时间戳、哈希、JWT 这类日常操作留在本机完成，而不是贴进随机网页。
+原生、离线优先的开发者工具箱。本预览分支的界面基于 [Rune](https://github.com/anomalyco/rune)（`main` 与正式发布仍是 [GPUI](https://gpui.rs/)），把 JSON、编码、时间戳、哈希、JWT 这类日常操作留在本机完成，而不是贴进随机网页。
 
 默认离线；会访问网络的工具在界面上标明，并由你显式运行。无账号、不同步、无后台剪贴板监听。
 
 研发计划与工程决策见 [docs/plan.md](docs/plan.md)。
+
+> **本分支（`feat/rune-ui`）是 Rune 界面预览，不是正式迁移。**
+> 已重写的是窗口壳和少量工具（颜色、JSON、Base64、数据格式）；其余工具在侧栏里可见，但打开后是占位页。
+> 发布包与 `main` 仍是 [GPUI](https://gpui.rs/) 壳。用法与限制见 [docs/rune-ui-spike.md](docs/rune-ui-spike.md)。
+
 
 ## 能力概览
 
@@ -65,9 +70,13 @@ sudo xattr -cr /Applications/Devtools.app
 
 ```bash
 cargo test --workspace
-cargo clippy -p devtools-core -p devtools-tools -p devtools --all-targets -- -D warnings
+cargo clippy -p devtools-core -p devtools-tools --all-targets -- -D warnings
 cargo run -p devtools
+# 无窗口截图（可选）
+# cargo run -p devtools -- --snap /tmp/devtools.png --scene dark-shell --settle
 ```
+
+Linux 构建还需要 `libxkbcommon-dev` 和 `libwayland-dev`。强制主题：`DEVTOOLS_FORCE_THEME=light|dark`。
 
 只验证可移植工具层（适合无 GPU / CI）：
 
@@ -81,23 +90,23 @@ cargo clippy -p devtools-core -p devtools-tools --all-targets -- -D warnings
 ## 仓库布局
 
 ```text
-crates/devtools/        GPUI 壳：窗口、工作台、主题、快捷键
+crates/devtools/        Rune 预览壳：窗口、已迁移工作台、主题、快捷键（main 上仍是 GPUI）
 crates/devtools-core/   分类、工具元数据、注册表、搜索（无 GPUI）
 crates/devtools-tools/  纯函数实现与剪贴板猜测（可移植）
 assets/icon/            应用图标（PNG / SVG / AppIcon.icns）
 docs/                   研发计划、打包与验证记录
 ```
 
-依赖方向：`devtools → devtools-tools → devtools-core`。算法层不引用 GPUI。
+依赖方向：`devtools → devtools-tools → devtools-core`。算法层不引用 Rune 或 GPUI。
 
 ## 环境
 
 - **Linux x86_64 + X11**：当前已验收主机（`cargo test` / `cargo run`；无独显可用 Mesa lavapipe）。步骤见 [docs/linux-x11-verification.md](docs/linux-x11-verification.md)。
 - **macOS aarch64**：CI 已出包；本机构建仍需 Metal（`xcodebuild -downloadComponent MetalToolchain`）。真机点验与签名分发仍待完善。
 - **Windows x86_64**：实验性产物；壳未做完整验收。
-- rustc：`rust-toolchain.toml` 跟踪 stable；`gpui` 0.2.2（Linux 开 `x11`，macOS 开 `font-kit`）。
+- rustc：`rust-toolchain.toml` 跟踪 stable。本分支钉选 Rune `dev` @ `e3e98b7d72e963ada34c47f5640b8115ba0d5866`（见 [Rune UI 预览](docs/rune-ui-spike.md)）。
 
-另见 [M1 验证](docs/m1-validation.md)、[JSON 检查器验证](docs/json-inspector-validation.md)。`xattr` 与新 `libc` 的冲突见 `patches/`。
+另见 [M1 验证](docs/m1-validation.md)、[JSON 检查器验证](docs/json-inspector-validation.md)。GPUI 时代的 `xattr` / `grid` 补丁仍在 `patches/`，本分支未再启用。
 
 ## 致谢
 
