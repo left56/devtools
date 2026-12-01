@@ -1,6 +1,6 @@
 # 各平台安装包（GitHub Actions）
 
-仓库用 GitHub Actions 在 **Linux / macOS / Windows** 上编译 GPUI 壳，并上传可下载的安装包。Windows 仍为实验性（`windows-manifest` 占位，未真机验收）。
+仓库用 GitHub Actions 在 **Linux / macOS / Windows** 上编译 Rune 产品界面，并上传可下载的安装包。Windows 仍为实验性（未真机验收）。`main` 上已发布的 v0.2.0 安装包仍是 GPUI 壳。
 
 工作流 YAML 在 **`.github/workflows/`**（`ci.yml`、`package.yml`）。`ci/workflows/` 下保留同名副本，便于本地对照；以 `.github/workflows/` 为准。
 
@@ -28,7 +28,7 @@ git push origin v0.2.0
 
 | 平台 | Runner | 产物 | 说明 |
 | --- | --- | --- | --- |
-| Linux x86_64 | `ubuntu-22.04` | `devtools-<ver>-linux-x86_64.tar.gz`、`devtools_<ver>_amd64.deb` | X11 GPUI；deb 含 `devtools.desktop` + hicolor 图标；需本机有 libxkbcommon / libxcb / fontconfig / vulkan 等运行时 |
+| Linux x86_64 | `ubuntu-22.04` | `devtools-<ver>-linux-x86_64.tar.gz`、`devtools_<ver>_amd64.deb` | Rune UI；deb 含 `devtools.desktop` + hicolor 图标；构建需 libxkbcommon / libwayland / fontconfig / vulkan 等，运行时也需对应库 |
 | macOS Apple Silicon | `macos-14` | `devtools-<ver>-macos-aarch64.zip`（内含带 `AppIcon.icns` 的 `Devtools.app`）、同名 **unsigned** `.dmg` | runner 自带 Xcode Metal SDK（工作流不下载 MetalToolchain）；未签名 / 未公证，Gatekeeper 会提示；清除隔离见 README |
 | macOS Intel | — | （暂缓；`macos-13` runner 常排队不调度） | 后续补 |
 | Windows x86_64 | `windows-latest` | `devtools-<ver>-windows-x86_64.zip`（`devtools.exe`） | **experimental**；构建失败不阻断 Release。暂无 MSI |

@@ -3,7 +3,7 @@ name = "devtools"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
-description = "Native offline developer toolbox (Rune UI preview)"
+description = "Native offline developer toolbox (Rune UI)"
 
 [[bin]]
 name = "devtools"

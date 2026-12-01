@@ -151,7 +151,7 @@ fn tool_list(s: &App, theme: &Theme) -> El {
             );
         }
         for tool in found {
-            list = list.child(tool_row(s, theme, &tool));
+            list = list.child(tool_row(s, theme, &tool, "search"));
         }
         return list;
     }
@@ -165,7 +165,7 @@ fn tool_list(s: &App, theme: &Theme) -> El {
     if !favorites.is_empty() {
         list = list.child(section_heading(theme, "收藏"));
         for tool in &favorites {
-            list = list.child(tool_row(s, theme, tool));
+            list = list.child(tool_row(s, theme, tool, "fav"));
         }
     }
 
@@ -178,7 +178,7 @@ fn tool_list(s: &App, theme: &Theme) -> El {
     if !recents.is_empty() {
         list = list.child(section_heading(theme, "最近"));
         for tool in &recents {
-            list = list.child(tool_row(s, theme, tool));
+            list = list.child(tool_row(s, theme, tool, "recent"));
         }
     }
 
@@ -189,7 +189,7 @@ fn tool_list(s: &App, theme: &Theme) -> El {
         }
         list = list.child(section_heading(theme, cat.label()));
         for tool in &tools {
-            list = list.child(tool_row(s, theme, tool));
+            list = list.child(tool_row(s, theme, tool, "tool"));
         }
     }
     list
@@ -203,7 +203,7 @@ fn section_heading(theme: &Theme, caption: &str) -> El {
         .pb(3.0)
 }
 
-fn tool_row(s: &App, theme: &Theme, tool: &devtools_core::ToolMeta) -> El {
+fn tool_row(s: &App, theme: &Theme, tool: &devtools_core::ToolMeta, key_prefix: &str) -> El {
     let id = tool.id;
     let selected = s.selected == id;
     let ported = tools::is_ported(id);
@@ -223,7 +223,7 @@ fn tool_row(s: &App, theme: &Theme, tool: &devtools_core::ToolMeta) -> El {
         .on_press(move |s: &mut App| s.toggle_favorite(id));
 
     row()
-        .key(format!("tool-{id}"))
+        .key(format!("{key_prefix}-{id}"))
         .role("button")
         .label(tool.name)
         .cursor(Cursor::Pointer)

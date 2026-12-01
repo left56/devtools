@@ -131,7 +131,11 @@ pub fn chrome_status(s: &App) -> (String, StatusKind) {
             s.data_format.input.text.trim().is_empty(),
         ),
         id if is_log_viewer_tool(id) => {
-            status_pair(&s.log.status, s.log.ok, s.log.sources.is_empty())
+            if s.log.result.truncated && s.log.ok {
+                (s.log.status.clone(), StatusKind::Warning)
+            } else {
+                status_pair(&s.log.status, s.log.ok, s.log.sources.is_empty())
+            }
         }
         id if is_inspector_tool(id) => status_pair(
             &s.inspector.status,

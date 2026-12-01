@@ -264,32 +264,53 @@ fn result_row(theme: &Theme, k: &Kit, index: usize, label: &str, value: &str) ->
     } else {
         None
     };
-    let mut row_el = row()
+    let mut body = col()
         .key(format!("row-{index}-{label}"))
         .w_full()
-        .gap(8.0)
+        .gap(2.0)
         .px(6.0)
         .py(5.0)
-        .center_y()
         .radius(k.radius.sm)
         .child(
-            text(label.to_owned())
-                .font(TextStyle::new(11.0, 500.0))
-                .color(theme.muted)
-                .w(92.0),
+            row()
+                .w_full()
+                .center_y()
+                .gap(8.0)
+                .child(
+                    text(label.to_owned())
+                        .font(TextStyle::new(11.0, 500.0))
+                        .color(theme.muted)
+                        .grow(1.0)
+                        .min_w(0.0),
+                )
+                .child(copy),
         )
         .child(
-            text(value.to_owned())
+            text(break_long_token(value))
                 .font(TextStyle::new(12.0, 400.0).mono())
                 .color(theme.text)
                 .wrap()
-                .grow(1.0)
+                .w_full()
                 .min_w(0.0),
         );
     if let Some(hint) = svg_hint {
-        row_el = row_el.child(hint);
+        body = body.child(hint);
     }
-    row_el.child(copy)
+    body
+}
+
+fn break_long_token(value: &str) -> String {
+    // Hex / base64 have no spaces; Rune wrap is word-based, so insert breaks for display only.
+    const WIDTH: usize = 48;
+    if value.chars().any(char::is_whitespace) || value.chars().count() <= WIDTH {
+        return value.to_owned();
+    }
+    let chars: Vec<char> = value.chars().collect();
+    chars
+        .chunks(WIDTH)
+        .map(|chunk| chunk.iter().collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\u{200b}")
 }
 
 fn options_bar(s: &App, theme: &Theme, k: &Kit) -> Vec<El> {

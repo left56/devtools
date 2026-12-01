@@ -1,4 +1,4 @@
-# Cross-platform release packages for the GPUI shell.
+# Cross-platform release packages for the Rune UI.
 #
 # Triggers:
 #   - push to main / feat/m2-tools → build + upload Actions artifacts
@@ -9,7 +9,7 @@
 # Artifact matrix (see docs/packaging.md):
 #   Linux x86_64   → .tar.gz + .deb
 #   macOS aarch64  → .app.zip + unsigned .dmg
-#   #   Windows x86_64 → .zip (experimental; continue-on-error — GPUI Windows unverified)
+#   Windows x86_64 → .zip (experimental; continue-on-error — Windows unverified)
 name: Package
 
 on:
@@ -38,12 +38,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install GPUI / X11 system deps
+      - name: Install Rune / Linux system deps
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config clang cmake dpkg-dev \
-            libxkbcommon-dev libxkbcommon-x11-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
             libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
             libxcb-keysyms1-dev libxcb-randr0-dev libxcb-image0-dev \
             libxcb-util-dev libxcb-icccm4-dev \
@@ -134,7 +134,7 @@ jobs:
     name: Windows x86_64 (zip, experimental)
     runs-on: windows-latest
     timeout-minutes: 90
-    # GPUI Windows is still a placeholder in Cargo.toml — do not fail the matrix.
+    # Windows packaging is experimental and unverified — do not fail the matrix.
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4

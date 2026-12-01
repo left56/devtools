@@ -1,4 +1,7 @@
-# Linux x86_64（X11）验证记录
+# Linux x86_64 验证记录
+
+日期：2026-10-23（Asia/Shanghai）记录的是当时的 GPUI / X11 点验。  
+2026-12-01：`feat/rune-ui` 在同一类无独显 Linux 主机上用 Rune 做产品界面验收（`libxkbcommon-dev`、`libwayland-dev`，Vulkan 走 Mesa lavapipe；可用 `cargo run -p devtools -- --snap … --settle` 无窗口出图）。截图在 `/workspace/devtools-rune-preview/`（不进 git）。
 
 日期：2026-10-23（Asia/Shanghai）  
 主机：无独显 Linux 盒子，`DISPLAY=:2`（Xvfb），Vulkan 走 Mesa lavapipe。
@@ -14,6 +17,7 @@ sudo apt-get install -y \
   libxcb-keysyms1-dev libxcb-randr0-dev libxcb-image0-dev \
   libxcb-util-dev libxcb-icccm4-dev \
   libfontconfig1-dev libfreetype6-dev \
+  libwayland-dev \
   libegl-dev libvulkan-dev mesa-vulkan-drivers \
   imagemagick xdotool x11-utils
 
@@ -26,7 +30,7 @@ cargo clippy -p devtools-core -p devtools-tools -p devtools --all-targets -- -D 
 cargo run -p devtools
 ```
 
-`gpui` 在 Linux 上开 `x11` feature（见 `crates/devtools/Cargo.toml`）。Wayland 未在本机验收。
+当时的 GPUI 壳在 Linux 上开 `x11` feature。本分支的 Rune 壳构建还需要 `libwayland-dev`；无窗口 `--snap` 已在 lavapipe 上跑通。Wayland 交互会话未在本机单独验收。
 
 `xattr` 0.2 与新版 `libc` 的 `ENOATTR` 冲突用仓库内 `patches/xattr-0.2.3` 修补（ENODATA）。
 

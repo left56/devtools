@@ -1,4 +1,4 @@
-# Package Windows zip of the release binary (no MSI yet — GPUI Windows unverified).
+# Package Windows zip of the release binary (no MSI yet — Windows build is experimental and unverified).
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $Root

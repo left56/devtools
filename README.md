@@ -1,14 +1,13 @@
 # Devtools
 
-原生、离线优先的开发者工具箱。本预览分支的界面基于 [Rune](https://github.com/anomalyco/rune)（`main` 与正式发布仍是 [GPUI](https://gpui.rs/)），把 JSON、编码、时间戳、哈希、JWT 这类日常操作留在本机完成，而不是贴进随机网页。
+原生、离线优先的开发者工具箱。本分支的产品界面基于 [Rune](https://github.com/anomalyco/rune)，把 JSON、编码、时间戳、哈希、JWT 这类日常操作留在本机完成，而不是贴进随机网页。`main` 上的已发布 v0.2.0 仍是 [GPUI](https://gpui.rs/) 壳，直到本分支合入并发布新版本。
 
 默认离线；会访问网络的工具在界面上标明，并由你显式运行。无账号、不同步、无后台剪贴板监听。
 
 研发计划与工程决策见 [docs/plan.md](docs/plan.md)。
 
-> **本分支（`feat/rune-ui`）是 Rune 界面预览，不是正式迁移。**
-> 已重写的是窗口壳和少量工具（颜色、JSON、Base64、数据格式）；其余工具在侧栏里可见，但打开后是占位页。
-> 发布包与 `main` 仍是 [GPUI](https://gpui.rs/) 壳。用法与限制见 [docs/rune-ui-spike.md](docs/rune-ui-spike.md)。
+> **本分支（`feat/rune-ui`）用 Rune 替换了 GPUI 作为产品界面。**
+> 目录中已注册的工具都有可操作的工作台（复用 `devtools-tools`，不在 UI 里重写算法）。尚未打 `v0.3.0` tag，也尚未发布安装包；当前可下载的仍是 [v0.2.0](https://github.com/left56/devtools/releases/tag/v0.2.0)（GPUI）。钉选、截图与已知限制见 [docs/rune-ui-spike.md](docs/rune-ui-spike.md)。
 
 
 ## 能力概览
@@ -28,14 +27,14 @@
 
 共用交互：
 
-- **侧边栏**：分类常开；顶部可搜索；箭头或 `Cmd/Ctrl+B` 收起整栏；★ 收藏与最近使用。
-- **命令面板**：`Cmd/Ctrl+K`。
-- **BatchWorkbench**：一输入 → 多行标注结果（每行复制）；单值转换器用上下紧凑布局。
-- **模式芯片**：如 URL / HTML / Base64 / SQL / JSON 的格式选项。
-- **颜色**：实时色板预览、色相条与快捷色块。
-- **拖放**：Base64 Image / File 等可拖入文件。
-- **剪贴板**：无后台监听；输入框「粘贴」或 `Cmd/Ctrl+Shift+V` 读一次；有匹配时出现建议芯片（点击只切换工具）。
-- **主题**：明/暗独立色板，跟随系统外观（可用 `DEVTOOLS_FORCE_THEME=light|dark` 强制）。
+- **侧边栏**：单一工具列表（收藏 / 最近 / 分类小标题），左侧过滤，`Cmd/Ctrl+B` 收起；没有分类栏，顶栏也没有搜索框。
+- **命令面板**：只通过 `Cmd/Ctrl+K` 打开。
+- **转换器**：一输入 → 多行标注结果（每行复制）；单值转换器用上下紧凑布局；并排编辑器在窄窗口下堆叠。
+- **模式芯片**：如 URL / HTML / Base64 / SQL / Hash 编码等格式选项。
+- **颜色**：紧凑色盘、实时色块，格式表每行可复制。
+- **拖放**：日志查看器可拖入文件；Base64 Image / File 放入路径；其他工具尝试读入文本。
+- **剪贴板**：无后台监听；「粘贴」或 `Cmd/Ctrl+Shift+V` 读一次；复制保留原文换行。
+- **主题**：明/暗独立色板，跟随系统外观（可用 `DEVTOOLS_FORCE_THEME=light|dark` 强制）；切换在侧栏底部。
 
 轻量工具输入即更新；UUID / ULID / Token 等生成与 HTTP / DNS 等联网操作为显式按钮（可用 `Ctrl+Enter` / macOS `Cmd+Enter`）。
 
@@ -90,7 +89,7 @@ cargo clippy -p devtools-core -p devtools-tools --all-targets -- -D warnings
 ## 仓库布局
 
 ```text
-crates/devtools/        Rune 预览壳：窗口、已迁移工作台、主题、快捷键（main 上仍是 GPUI）
+crates/devtools/        Rune 产品壳：窗口、工作台、主题、快捷键（main / v0.2.0 仍是 GPUI）
 crates/devtools-core/   分类、工具元数据、注册表、搜索（无 GPUI）
 crates/devtools-tools/  纯函数实现与剪贴板猜测（可移植）
 assets/icon/            应用图标（PNG / SVG / AppIcon.icns）
@@ -104,7 +103,7 @@ docs/                   研发计划、打包与验证记录
 - **Linux x86_64 + X11**：当前已验收主机（`cargo test` / `cargo run`；无独显可用 Mesa lavapipe）。步骤见 [docs/linux-x11-verification.md](docs/linux-x11-verification.md)。
 - **macOS aarch64**：CI 已出包；本机构建仍需 Metal（`xcodebuild -downloadComponent MetalToolchain`）。真机点验与签名分发仍待完善。
 - **Windows x86_64**：实验性产物；壳未做完整验收。
-- rustc：`rust-toolchain.toml` 跟踪 stable。本分支钉选 Rune `dev` @ `e3e98b7d72e963ada34c47f5640b8115ba0d5866`（见 [Rune UI 预览](docs/rune-ui-spike.md)）。
+- rustc：`rust-toolchain.toml` 跟踪 stable。本分支钉选 Rune `dev` @ `e3e98b7d72e963ada34c47f5640b8115ba0d5866`（见 [Rune UI](docs/rune-ui-spike.md)）。
 
 另见 [M1 验证](docs/m1-validation.md)、[JSON 检查器验证](docs/json-inspector-validation.md)。GPUI 时代的 `xattr` / `grid` 补丁仍在 `patches/`，本分支未再启用。
 

@@ -65,8 +65,8 @@ Priority: optional
 Architecture: amd64
 Maintainer: Devtools contributors <noreply@users.noreply.github.com>
 Depends: libxkbcommon0, libxkbcommon-x11-0, libxcb1, libfontconfig1, libfreetype6, libvulkan1
-Description: Native offline developer toolbox (GPUI)
- Offline-first developer utilities built with GPUI (X11).
+Description: Native offline developer toolbox (Rune)
+ Offline-first developer utilities built with Rune.
 CTRL
 dpkg-deb --build --root-owner-group "$DEB_ROOT" "$DIST/devtools_${VERSION}_amd64.deb"
 echo "Wrote $DIST/devtools_${VERSION}_amd64.deb"
