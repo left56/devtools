@@ -1,0 +1,512 @@
+//! Generic labeled-row workbench for catalog converters and batch generators.
+
+use devtools_core::ids;
+use devtools_tools::base64::Alphabet as B64Alphabet;
+use devtools_tools::base64::Base64Mode;
+use devtools_tools::base64_file::Base64FileMode;
+use devtools_tools::base64_image::Base64ImageMode;
+use devtools_tools::encrypt_tool::EncryptMode;
+use devtools_tools::hash::HashEncoding;
+use devtools_tools::html_escape::HtmlMode;
+use devtools_tools::number_base::Base;
+use devtools_tools::quantity;
+use devtools_tools::sql_format::SqlMode;
+use devtools_tools::svg_edit::SvgMode;
+use devtools_tools::timestamp;
+use devtools_tools::unicode_escape::UnicodeMode;
+use devtools_tools::url_encode::UrlMode;
+use devtools_tools::xml_tool::XmlMode;
+use devtools_tools::{is_batch_generate_tool, is_batch_single_line_tool};
+use rune::{El, ScrollSpec, TextEdit, TextStyle, Tx, col, el, row, text};
+use rune_kit::{Kit, TextInput};
+
+use crate::app::App;
+use crate::theme::Theme;
+use crate::tools::dispatch::{
+    BatchOpts, input_placeholder, looks_like_svg, run_batch, run_batch_generate,
+};
+use crate::widgets;
+
+pub struct BatchState {
+    pub tool_id: &'static str,
+    pub input: TextEdit,
+    pub password: TextEdit,
+    pub opts: BatchOpts,
+    pub rows: Vec<(&'static str, String)>,
+    pub error: Option<String>,
+    pub status: String,
+}
+
+impl BatchState {
+    pub fn new() -> Self {
+        Self {
+            tool_id: ids::HASH,
+            input: TextEdit::new(""),
+            password: TextEdit::new(""),
+            opts: BatchOpts::default(),
+            rows: Vec::new(),
+            error: None,
+            status: "等待输入".into(),
+        }
+    }
+
+    pub fn bind(&mut self, tool_id: &'static str) {
+        if self.tool_id != tool_id {
+            self.tool_id = tool_id;
+        }
+        self.refresh();
+    }
+
+    pub fn refresh(&mut self) {
+        self.opts.password = self.password.text.clone();
+        let empty = self.input.text.trim().is_empty();
+        if empty && is_batch_generate_tool(self.tool_id) && self.tool_id != ids::BIP39 {
+            if self.rows.is_empty() && self.error.is_none() {
+                self.status = "点击生成".into();
+            }
+            return;
+        }
+        if empty {
+            self.rows.clear();
+            self.error = None;
+            self.status = "等待输入".into();
+            return;
+        }
+        match run_batch(self.tool_id, &self.input.text, &self.opts) {
+            Ok(rows) => {
+                self.rows = rows;
+                self.error = None;
+                self.status = "已更新".into();
+            }
+            Err(err) => {
+                self.error = Some(err);
+                self.rows.clear();
+                self.status = "出错".into();
+            }
+        }
+    }
+
+    pub fn generate(&mut self) {
+        match run_batch_generate(self.tool_id, &self.opts) {
+            Ok(rows) => {
+                self.rows = rows;
+                self.error = None;
+                self.status = "已生成".into();
+            }
+            Err(err) => {
+                self.error = Some(err);
+                self.rows.clear();
+                self.status = "出错".into();
+            }
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.input.replace_text("");
+        self.password.replace_text("");
+        self.rows.clear();
+        self.error = None;
+        self.status = if is_batch_generate_tool(self.tool_id) && self.tool_id != ids::BIP39 {
+            "点击生成".into()
+        } else {
+            "等待输入".into()
+        };
+    }
+}
+
+pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
+    let generate_only = is_batch_generate_tool(s.batch.tool_id) && s.batch.tool_id != ids::BIP39;
+    let single = is_batch_single_line_tool(s.batch.tool_id);
+
+    let mut option_clusters = options_bar(s, theme, k);
+    if is_batch_generate_tool(s.batch.tool_id) {
+        option_clusters.push(widgets::primary_button(k, "生成", |s: &mut App| {
+            s.batch.generate();
+        }));
+    }
+
+    let paste = widgets::ghost_button_tx(
+        k,
+        "粘贴",
+        widgets::clipboard_into(widgets::PasteTarget::Batch),
+    );
+    let clear = widgets::ghost_button(k, "清空", |s: &mut App| s.batch.clear());
+    let now = if s.batch.tool_id == ids::TIMESTAMP {
+        Some(widgets::ghost_button(k, "现在", |s: &mut App| {
+            s.batch.input.replace_text(timestamp::now_seed());
+            s.batch.refresh();
+        }))
+    } else {
+        None
+    };
+
+    let mut trailing = vec![paste, clear];
+    if let Some(now) = now {
+        trailing.push(now);
+    }
+
+    let body = if generate_only {
+        results_pane(s, theme, k)
+    } else if single {
+        col()
+            .w_full()
+            .h_full()
+            .gap(8.0)
+            .min_h(0.0)
+            .child(single_input(s, theme, k))
+            .child(results_pane(s, theme, k).grow(1.0))
+    } else {
+        widgets::split_workbench(
+            widgets::io_pane(
+                theme,
+                k,
+                "输入",
+                None,
+                widgets::well(
+                    theme,
+                    k,
+                    widgets::editor_area(
+                        k,
+                        &s.batch.input,
+                        input_placeholder(s.batch.tool_id),
+                        14,
+                        |s: &mut App| &mut s.batch.input,
+                        |s: &mut App, _| s.batch.refresh(),
+                    ),
+                ),
+            ),
+            results_pane(s, theme, k),
+        )
+    };
+
+    widgets::tool_page(
+        theme,
+        k,
+        widgets::toolbar_bar(option_clusters, trailing),
+        body,
+    )
+}
+
+fn single_input(s: &App, theme: &Theme, k: &Kit) -> El {
+    let field = TextInput::new(&s.batch.input)
+        .placeholder(input_placeholder(s.batch.tool_id))
+        .width(None)
+        .on_edit(|s: &mut App| &mut s.batch.input)
+        .on_change(|s: &mut App, _| s.batch.refresh())
+        .on_submit(|s: &mut App, _| s.batch.refresh())
+        .build(k)
+        .w_full();
+    widgets::well(theme, k, field).h(36.0).grow(0.0).min_h(36.0)
+}
+
+fn results_pane(s: &App, theme: &Theme, k: &Kit) -> El {
+    let copy_all = if s.batch.rows.is_empty() {
+        None
+    } else {
+        let joined = s
+            .batch
+            .rows
+            .iter()
+            .map(|(label, value)| format!("{label}: {value}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        Some(widgets::copy_icon_button(
+            k,
+            move |s: &mut App, tx: &mut Tx| {
+                tx.copy(joined.clone());
+                s.notice = "已复制（保留换行）".into();
+            },
+        ))
+    };
+    let body = if let Some(err) = &s.batch.error {
+        text(err.clone())
+            .font(TextStyle::new(12.0, 400.0))
+            .color(theme.error)
+            .wrap()
+            .padding(10.0)
+    } else if s.batch.rows.is_empty() {
+        text(if is_batch_generate_tool(s.batch.tool_id) {
+            "点击生成"
+        } else {
+            "结果会显示在这里"
+        })
+        .font(TextStyle::new(12.0, 400.0))
+        .color(theme.faint)
+        .padding(10.0)
+    } else {
+        let mut list = col().w_full().gap(2.0).padding(6.0);
+        for (i, (label, value)) in s.batch.rows.iter().enumerate() {
+            list = list.child(result_row(theme, k, i, label, value));
+        }
+        el().w_full()
+            .h_full()
+            .min_h(0.0)
+            .min_w(0.0)
+            .scroll(ScrollSpec::default())
+            .child(list)
+    };
+    widgets::io_pane(theme, k, "结果", copy_all, widgets::well(theme, k, body))
+}
+
+fn result_row(theme: &Theme, k: &Kit, index: usize, label: &str, value: &str) -> El {
+    let copied = value.to_owned();
+    let copy = widgets::copy_icon_button(k, move |s: &mut App, tx: &mut Tx| {
+        tx.copy(copied.clone());
+        s.notice = "已复制（保留换行）".into();
+    });
+    let svg_hint = if looks_like_svg(label, value) {
+        Some(
+            text("SVG")
+                .font(TextStyle::new(10.0, 500.0))
+                .color(theme.accent)
+                .padding(2.0),
+        )
+    } else {
+        None
+    };
+    let mut row_el = row()
+        .key(format!("row-{index}-{label}"))
+        .w_full()
+        .gap(8.0)
+        .px(6.0)
+        .py(5.0)
+        .center_y()
+        .radius(k.radius.sm)
+        .child(
+            text(label.to_owned())
+                .font(TextStyle::new(11.0, 500.0))
+                .color(theme.muted)
+                .w(92.0),
+        )
+        .child(
+            text(value.to_owned())
+                .font(TextStyle::new(12.0, 400.0).mono())
+                .color(theme.text)
+                .wrap()
+                .grow(1.0)
+                .min_w(0.0),
+        );
+    if let Some(hint) = svg_hint {
+        row_el = row_el.child(hint);
+    }
+    row_el.child(copy)
+}
+
+fn options_bar(s: &App, theme: &Theme, k: &Kit) -> Vec<El> {
+    let id = s.batch.tool_id;
+    let mut out = Vec::new();
+    match id {
+        ids::URL_ENCODE => out.push(mode_chips(
+            theme,
+            k,
+            UrlMode::ALL,
+            s.batch.opts.url_mode,
+            |m| m.label(),
+            |s, m| {
+                s.batch.opts.url_mode = m;
+                s.batch.refresh();
+            },
+        )),
+        ids::HTML_ESCAPE => out.push(mode_chips(
+            theme,
+            k,
+            HtmlMode::ALL,
+            s.batch.opts.html_mode,
+            |m| m.label(),
+            |s, m| {
+                s.batch.opts.html_mode = m;
+                s.batch.refresh();
+            },
+        )),
+        ids::SQL_FORMAT => out.push(mode_chips(
+            theme,
+            k,
+            SqlMode::ALL,
+            s.batch.opts.sql_mode,
+            |m| m.label(),
+            |s, m| {
+                s.batch.opts.sql_mode = m;
+                s.batch.refresh();
+            },
+        )),
+        ids::XML_TOOL => out.push(mode_chips(
+            theme,
+            k,
+            XmlMode::ALL,
+            s.batch.opts.xml_mode,
+            |m| m.label(),
+            |s, m| {
+                s.batch.opts.xml_mode = m;
+                s.batch.refresh();
+            },
+        )),
+        ids::UNICODE_ESC => out.push(mode_chips(
+            theme,
+            k,
+            UnicodeMode::ALL,
+            s.batch.opts.unicode_mode,
+            |m| m.label(),
+            |s, m| {
+                s.batch.opts.unicode_mode = m;
+                s.batch.refresh();
+            },
+        )),
+        ids::HASH => out.push(mode_chips(
+            theme,
+            k,
+            HashEncoding::ALL,
+            s.batch.opts.hash_encoding,
+            |m| m.label(),
+            |s, m| {
+                s.batch.opts.hash_encoding = m;
+                s.batch.refresh();
+            },
+        )),
+        ids::BASE64_FILE => out.push(mode_chips(
+            theme,
+            k,
+            Base64FileMode::ALL,
+            s.batch.opts.b64_file_mode,
+            |m| m.label(),
+            |s, m| {
+                s.batch.opts.b64_file_mode = m;
+                s.batch.refresh();
+            },
+        )),
+        ids::BASE64_IMAGE => out.push(mode_chips(
+            theme,
+            k,
+            Base64ImageMode::ALL,
+            s.batch.opts.b64_image_mode,
+            |m| m.label(),
+            |s, m| {
+                s.batch.opts.b64_image_mode = m;
+                s.batch.refresh();
+            },
+        )),
+        ids::SVG_EDIT => out.push(mode_chips(
+            theme,
+            k,
+            SvgMode::ALL,
+            s.batch.opts.svg_mode,
+            |m| m.label(),
+            |s, m| {
+                s.batch.opts.svg_mode = m;
+                s.batch.refresh();
+            },
+        )),
+        ids::ENCRYPT => {
+            out.push(mode_chips(
+                theme,
+                k,
+                EncryptMode::ALL,
+                s.batch.opts.encrypt_mode,
+                |m| m.label(),
+                |s, m| {
+                    s.batch.opts.encrypt_mode = m;
+                    s.batch.refresh();
+                },
+            ));
+            out.push(
+                TextInput::new(&s.batch.password)
+                    .placeholder("密码（可选）")
+                    .width(Some(160.0))
+                    .on_edit(|s: &mut App| &mut s.batch.password)
+                    .on_change(|s: &mut App, _| s.batch.refresh())
+                    .build(k),
+            );
+        }
+        ids::NUMBER_BASE => out.push(mode_chips(
+            theme,
+            k,
+            Base::ALL,
+            s.batch.opts.num_from,
+            |m| m.label(),
+            |s, m| {
+                s.batch.opts.num_from = m;
+                s.batch.refresh();
+            },
+        )),
+        ids::RSA_KEYGEN => out.push(chips_usize(
+            theme,
+            k,
+            &[2048, 3072, 4096],
+            s.batch.opts.rsa_bits,
+            |n| format!("{n}"),
+            |s, n| {
+                s.batch.opts.rsa_bits = n;
+            },
+        )),
+        ids::BIP39 => out.push(chips_usize(
+            theme,
+            k,
+            &[12, 24],
+            s.batch.opts.bip39_words,
+            |n| format!("{n} 词"),
+            |s, n| {
+                s.batch.opts.bip39_words = n;
+            },
+        )),
+        _ => {}
+    }
+    if is_batch_generate_tool(id) {
+        out.push(chips_usize(
+            theme,
+            k,
+            quantity::CHOICES,
+            s.batch.opts.qty,
+            |n| format!("{n}"),
+            |s, n| {
+                s.batch.opts.qty = n;
+            },
+        ));
+    }
+    // silence unused import if Base64Mode not used — keep for completeness
+    let _ = Base64Mode::default_mode();
+    let _ = B64Alphabet::Standard;
+    out
+}
+
+fn mode_chips<T: Copy + PartialEq + 'static>(
+    theme: &Theme,
+    k: &Kit,
+    all: impl IntoIterator<Item = T>,
+    current: T,
+    label: impl Fn(T) -> &'static str,
+    set: impl Fn(&mut App, T) + Copy + 'static,
+) -> El {
+    widgets::cluster(
+        theme,
+        k,
+        all.into_iter().map(move |mode| {
+            widgets::chip(
+                theme,
+                k,
+                label(mode),
+                current == mode,
+                move |s: &mut App| {
+                    set(s, mode);
+                },
+            )
+        }),
+    )
+}
+
+fn chips_usize(
+    theme: &Theme,
+    k: &Kit,
+    all: &[usize],
+    current: usize,
+    label: impl Fn(usize) -> String,
+    set: impl Fn(&mut App, usize) + Copy + 'static,
+) -> El {
+    widgets::cluster(
+        theme,
+        k,
+        all.iter().copied().map(move |n| {
+            widgets::chip(theme, k, label(n), current == n, move |s: &mut App| {
+                set(s, n);
+            })
+        }),
+    )
+}

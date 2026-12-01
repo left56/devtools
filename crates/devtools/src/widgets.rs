@@ -1,4 +1,4 @@
-//! Shared chrome widgets for the Rune preview.
+//! Shared chrome widgets for the Rune UI.
 
 use rune::{Cursor, El, Span, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::{
@@ -393,6 +393,11 @@ pub enum PasteTarget {
     Color,
     Base64,
     DataFormat,
+    Batch,
+    InspectorPrimary,
+    InspectorSecondary,
+    Network,
+    LogSearch,
 }
 
 pub fn clipboard_into(target: PasteTarget) -> impl Fn(&mut crate::app::App, &mut Tx) + 'static {
@@ -420,6 +425,24 @@ pub fn clipboard_into(target: PasteTarget) -> impl Fn(&mut crate::app::App, &mut
                 PasteTarget::DataFormat => {
                     s.data_format.input.replace_text(pasted);
                     s.data_format.convert();
+                }
+                PasteTarget::Batch => {
+                    s.batch.input.replace_text(pasted);
+                    crate::tools::after_paste(s);
+                }
+                PasteTarget::InspectorPrimary => {
+                    s.inspector.primary.replace_text(pasted);
+                    s.inspector.refresh();
+                }
+                PasteTarget::InspectorSecondary => {
+                    s.inspector.secondary.replace_text(pasted);
+                    s.inspector.refresh();
+                }
+                PasteTarget::Network => {
+                    s.network.primary.replace_text(pasted);
+                }
+                PasteTarget::LogSearch => {
+                    s.log.search.replace_text(pasted);
                 }
             }
             s.notice = "已粘贴".into();

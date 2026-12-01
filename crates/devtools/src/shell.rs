@@ -19,6 +19,10 @@ pub fn view(s: &App, cx: &mut rune::Cx<App>) -> El {
         .w_full()
         .h_full()
         .fill(theme.bg)
+        .accepts_files(|_| true)
+        .on_drop_files(|s: &mut App, files, _tx| {
+            tools::apply_dropped_paths(s, files);
+        })
         .child(sidebar(s, &theme, &k, dark))
         .child(main_column(s, &theme, &k).grow(1.0).min_w(0.0));
 
@@ -106,7 +110,7 @@ fn sidebar_footer(theme: &Theme, k: &Kit, dark: bool) -> El {
         .child(theme_toggle(theme, k, dark))
         .child(el().grow(1.0))
         .child(widgets::label(
-            "Rune 预览",
+            "Ctrl+K",
             TextStyle::new(10.5, 400.0),
             theme.faint,
         ))

@@ -1,0 +1,333 @@
+//! Explicit network tools. Opening a tool never contacts the network.
+
+use devtools_core::ids;
+use devtools_tools::dns_lookup::{self, RecordKind};
+use devtools_tools::http_request::{self, Method};
+use devtools_tools::{ip_location, network_info, page_fetch, whois_tool};
+use rune::{El, ScrollSpec, TextEdit, TextStyle, Tx, col, el, row, text};
+use rune_kit::{Kit, TextInput};
+
+use crate::app::App;
+use crate::theme::Theme;
+use crate::widgets;
+
+const METHODS: [Method; 6] = [
+    Method::Get,
+    Method::Post,
+    Method::Put,
+    Method::Delete,
+    Method::Patch,
+    Method::Head,
+];
+
+pub enum NetworkResult {
+    Idle,
+    Rows(Vec<(String, String)>),
+}
+
+pub struct NetworkState {
+    pub tool_id: &'static str,
+    pub method: Method,
+    pub primary: TextEdit,
+    pub headers: TextEdit,
+    pub body: TextEdit,
+    pub result: NetworkResult,
+    pub status: String,
+    pub ok: bool,
+}
+
+impl NetworkState {
+    pub fn new() -> Self {
+        Self {
+            tool_id: ids::HTTP_REQUEST,
+            method: Method::Get,
+            primary: TextEdit::new(""),
+            headers: TextEdit::new(""),
+            body: TextEdit::new(""),
+            result: NetworkResult::Idle,
+            status: "打开工具不会联网 · 点击运行".into(),
+            ok: true,
+        }
+    }
+
+    pub fn bind(&mut self, tool_id: &'static str) {
+        if self.tool_id != tool_id {
+            self.tool_id = tool_id;
+            self.result = NetworkResult::Idle;
+            self.status = "打开工具不会联网 · 点击运行".into();
+            self.ok = true;
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.primary.replace_text("");
+        self.headers.replace_text("");
+        self.body.replace_text("");
+        self.result = NetworkResult::Idle;
+        self.status = "打开工具不会联网 · 点击运行".into();
+        self.ok = true;
+    }
+
+    pub fn run(&mut self) {
+        let primary = self.primary.text.clone();
+        let headers = self.headers.text.clone();
+        let body = self.body.text.clone();
+        let result = match self.tool_id {
+            ids::HTTP_REQUEST => {
+                match http_request::prepare(self.method, &primary, &headers, &body) {
+                    Ok(prepared) => http_request::execute(&prepared)
+                        .map(|resp| {
+                            let mut rows = vec![
+                                ("URL".into(), resp.url),
+                                (
+                                    "状态".into(),
+                                    format!("{} {}", resp.status, resp.status_text),
+                                ),
+                            ];
+                            for (name, value) in resp.headers {
+                                rows.push((name, value));
+                            }
+                            rows.push(("Body".into(), resp.body));
+                            rows
+                        })
+                        .map_err(|e| e.to_string()),
+                    Err(err) => Err(err.to_string()),
+                }
+            }
+            ids::DNS_LOOKUP => dns_lookup::lookup(&primary, RecordKind::Address)
+                .map(|dns| {
+                    let mut rows = vec![
+                        ("名称".into(), dns.name),
+                        ("类型".into(), dns.kind.label().to_string()),
+                    ];
+                    if dns.addresses.is_empty() {
+                        rows.push(("地址".into(), "（无记录）".into()));
+                    } else {
+                        for addr in dns.addresses {
+                            rows.push(("地址".into(), addr.to_string()));
+                        }
+                    }
+                    rows
+                })
+                .map_err(|e| e.to_string()),
+            ids::IP_LOCATION => ip_location::lookup(&primary),
+            ids::NETWORK_INFO => network_info::collect(true),
+            ids::WHOIS => whois_tool::lookup(&primary),
+            ids::PAGE_FETCH => page_fetch::fetch(&primary),
+            _ => Err("未知联网工具".into()),
+        };
+        match result {
+            Ok(rows) => {
+                self.result = NetworkResult::Rows(rows);
+                self.status = "已更新结果".into();
+                self.ok = true;
+            }
+            Err(err) => {
+                self.result = NetworkResult::Idle;
+                self.status = err;
+                self.ok = false;
+            }
+        }
+    }
+}
+
+fn needs_primary(id: &str) -> bool {
+    id != ids::NETWORK_INFO
+}
+
+fn placeholder(id: &str) -> &'static str {
+    match id {
+        ids::HTTP_REQUEST => "https://…",
+        ids::DNS_LOOKUP => "主机名，例如 example.com",
+        ids::IP_LOCATION => "IP 地址",
+        ids::WHOIS => "域名或 IP",
+        ids::PAGE_FETCH => "https://…",
+        _ => "",
+    }
+}
+
+pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
+    let id = s.network.tool_id;
+    let mut options = Vec::new();
+    if id == ids::HTTP_REQUEST {
+        options.push(widgets::cluster(
+            theme,
+            k,
+            METHODS.iter().map(|method| {
+                let method = *method;
+                widgets::chip(
+                    theme,
+                    k,
+                    method.as_str(),
+                    s.network.method == method,
+                    move |s: &mut App| s.network.method = method,
+                )
+            }),
+        ));
+    }
+    options.push(widgets::primary_button(k, "运行", |s: &mut App| {
+        s.network.run();
+    }));
+    let paste = widgets::ghost_button_tx(
+        k,
+        "粘贴",
+        widgets::clipboard_into(widgets::PasteTarget::Network),
+    );
+    let clear = widgets::ghost_button(k, "清空", |s: &mut App| s.network.clear());
+
+    let mut input = col().w_full().gap(8.0).min_h(0.0);
+    if needs_primary(id) {
+        let field = TextInput::new(&s.network.primary)
+            .placeholder(placeholder(id))
+            .width(None)
+            .on_edit(|s: &mut App| &mut s.network.primary)
+            .build(k)
+            .w_full();
+        input = input.child(widgets::well(theme, k, field).h(36.0).grow(0.0).min_h(36.0));
+    }
+    if id == ids::HTTP_REQUEST {
+        input = input.child(
+            widgets::split_workbench(
+                widgets::io_pane(
+                    theme,
+                    k,
+                    "请求头",
+                    None,
+                    widgets::well(
+                        theme,
+                        k,
+                        widgets::editor_area(
+                            k,
+                            &s.network.headers,
+                            "Header: value",
+                            6,
+                            |s: &mut App| &mut s.network.headers,
+                            |_, _| {},
+                        ),
+                    ),
+                ),
+                widgets::io_pane(
+                    theme,
+                    k,
+                    "Body",
+                    None,
+                    widgets::well(
+                        theme,
+                        k,
+                        widgets::editor_area(
+                            k,
+                            &s.network.body,
+                            "请求体（可选）",
+                            6,
+                            |s: &mut App| &mut s.network.body,
+                            |_, _| {},
+                        ),
+                    ),
+                ),
+            )
+            .grow(1.0),
+        );
+    }
+
+    let rows = match &s.network.result {
+        NetworkResult::Rows(rows) => rows
+            .iter()
+            .map(|(l, v)| (l.clone(), v.clone()))
+            .collect::<Vec<_>>(),
+        NetworkResult::Idle => Vec::new(),
+    };
+    let results = result_rows(theme, k, &rows);
+
+    let body = if id == ids::HTTP_REQUEST {
+        col()
+            .w_full()
+            .h_full()
+            .gap(8.0)
+            .min_h(0.0)
+            .child(input.grow(1.0))
+            .child(results.grow(1.0))
+    } else if needs_primary(id) {
+        col()
+            .w_full()
+            .h_full()
+            .gap(8.0)
+            .min_h(0.0)
+            .child(input)
+            .child(results.grow(1.0))
+    } else {
+        results
+    };
+
+    widgets::tool_page(
+        theme,
+        k,
+        widgets::toolbar_bar(options, [paste, clear]),
+        body,
+    )
+}
+
+fn result_rows(theme: &Theme, k: &Kit, rows: &[(String, String)]) -> El {
+    let copy_all = if rows.is_empty() {
+        None
+    } else {
+        let joined = rows
+            .iter()
+            .map(|(l, v)| format!("{l}: {v}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        Some(widgets::copy_icon_button(
+            k,
+            move |s: &mut App, tx: &mut Tx| {
+                tx.copy(joined.clone());
+                s.notice = "已复制（保留换行）".into();
+            },
+        ))
+    };
+    let body = if rows.is_empty() {
+        text("结果会显示在这里")
+            .font(TextStyle::new(12.0, 400.0))
+            .color(theme.faint)
+            .padding(10.0)
+    } else {
+        let mut list = col().w_full().gap(2.0).padding(6.0);
+        for (i, (label, value)) in rows.iter().enumerate() {
+            let copied = value.clone();
+            list = list.child(
+                row()
+                    .key(format!("net-{i}-{label}"))
+                    .w_full()
+                    .gap(8.0)
+                    .px(6.0)
+                    .py(5.0)
+                    .center_y()
+                    .child(
+                        text(label.clone())
+                            .font(TextStyle::new(11.0, 500.0))
+                            .color(theme.muted)
+                            .w(120.0),
+                    )
+                    .child(
+                        text(value.clone())
+                            .font(TextStyle::new(12.0, 400.0).mono())
+                            .color(theme.text)
+                            .wrap()
+                            .grow(1.0)
+                            .min_w(0.0),
+                    )
+                    .child(widgets::copy_icon_button(
+                        k,
+                        move |s: &mut App, tx: &mut Tx| {
+                            tx.copy(copied.clone());
+                            s.notice = "已复制（保留换行）".into();
+                        },
+                    )),
+            );
+        }
+        el().w_full()
+            .h_full()
+            .min_h(0.0)
+            .scroll(ScrollSpec::default())
+            .child(list)
+    };
+    widgets::io_pane(theme, k, "结果", copy_all, widgets::well(theme, k, body))
+}

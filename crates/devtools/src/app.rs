@@ -1,4 +1,4 @@
-//! App state for the Rune UI preview.
+//! App state for the Rune product UI.
 
 use std::collections::BTreeSet;
 
@@ -7,7 +7,10 @@ use rune::{Key, KeyEvent, TextEdit, Tx};
 
 use crate::prefs::{self, Prefs};
 use crate::theme::Theme;
-use crate::tools::{self, Base64State, ColorState, DataFormatState, JsonState};
+use crate::tools::{
+    self, Base64State, BatchState, ColorState, DataFormatState, GenerateState, InspectorState,
+    JsonState, LogState, NetworkState,
+};
 
 pub struct App {
     pub registry: Registry,
@@ -25,6 +28,11 @@ pub struct App {
     pub color: ColorState,
     pub base64: Base64State,
     pub data_format: DataFormatState,
+    pub batch: BatchState,
+    pub generate: GenerateState,
+    pub inspector: InspectorState,
+    pub network: NetworkState,
+    pub log: LogState,
 }
 
 impl App {
@@ -45,6 +53,11 @@ impl App {
             color: ColorState::new(),
             base64: Base64State::new(),
             data_format: DataFormatState::new(),
+            batch: BatchState::new(),
+            generate: GenerateState::new(),
+            inspector: InspectorState::new(),
+            network: NetworkState::new(),
+            log: LogState::new(),
         }
     }
 
@@ -70,11 +83,8 @@ impl App {
             eprintln!("devtools: failed to save prefs: {err}");
         }
         self.palette_open = false;
-        if tools::is_ported(tool.id) {
-            self.notice.clear();
-        } else {
-            self.notice = "此工具的界面尚未从 GPUI 迁到 Rune".into();
-        }
+        self.notice.clear();
+        tools::bind_selected(self);
     }
 
     pub fn toggle_favorite(&mut self, id: &str) {

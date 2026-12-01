@@ -1,4 +1,4 @@
-//! Native offline developer workbench — Rune UI preview.
+//! Native offline developer workbench — Rune UI.
 
 mod app;
 mod prefs;
@@ -133,9 +133,37 @@ fn scene_light_palette(s: &mut App) {
     s.toggle_palette();
 }
 
-fn scene_placeholder(s: &mut App) {
+const SAMPLE_JWT: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
+
+fn scene_dark_hash(s: &mut App) {
     s.theme_override = Some(true);
     s.select_tool(devtools_core::ids::HASH);
+    s.batch.input.replace_text("hello world");
+    s.batch.refresh();
+}
+
+fn scene_dark_jwt(s: &mut App) {
+    s.theme_override = Some(true);
+    s.select_tool(devtools_core::ids::JWT);
+    s.inspector.primary.replace_text(SAMPLE_JWT);
+    s.inspector.refresh();
+}
+
+fn scene_dark_uuid(s: &mut App) {
+    s.theme_override = Some(true);
+    s.select_tool(devtools_core::ids::UUID);
+    s.generate.qty = 5;
+    s.generate.generate();
+}
+
+fn scene_dark_diff(s: &mut App) {
+    s.theme_override = Some(true);
+    s.select_tool(devtools_core::ids::DIFF);
+    s.inspector.primary.replace_text("alpha\nbeta\ngamma\n");
+    s.inspector
+        .secondary
+        .replace_text("alpha\nbeta-prime\ngamma\ndelta\n");
+    s.inspector.refresh();
 }
 
 const SCENES: &[(&str, fn(&mut App))] = &[
@@ -153,5 +181,8 @@ const SCENES: &[(&str, fn(&mut App))] = &[
     ("light-data-format", scene_light_data_format),
     ("dark-palette", scene_dark_palette),
     ("light-palette", scene_light_palette),
-    ("placeholder", scene_placeholder),
+    ("dark-hash", scene_dark_hash),
+    ("dark-jwt", scene_dark_jwt),
+    ("dark-uuid", scene_dark_uuid),
+    ("dark-diff", scene_dark_diff),
 ];
