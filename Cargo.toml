@@ -64,8 +64,6 @@ all = { level = "warn", priority = -1 }
 # Rune is pre-release. Pin a `dev` rev (never rewritten) and copy every
 # `[patch.crates-io]` entry from that same revision of Rune's root Cargo.toml.
 # Cargo does not inherit patches from a git dependency.
-# GPUI-era local patches (`patches/xattr-0.2.3`, `patches/grid-1.0.1`) are
-# unused on this branch and are kept only as a reference for the GPUI tree.
 [patch.crates-io]
 winit = { git = "https://github.com/anomalyco/rune", rev = "e3e98b7d72e963ada34c47f5640b8115ba0d5866" }
 sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "e3e98b7d72e963ada34c47f5640b8115ba0d5866" }

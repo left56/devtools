@@ -223,7 +223,7 @@ fn level_color(theme: &Theme, level: LogLevel) -> Color {
 fn row_list(s: &App, theme: &Theme, k: &Kit) -> El {
     let mut list = col().w_full().gap(1.0).padding(4.0);
     // Scan already caps at MAX_SHOWN_ROWS. Render in a scroll view so
-    // long result sets stay usable without a GPUI-style virtual list API.
+    // long result sets stay usable without a dedicated virtual-list control.
     for (i, row) in s.log.result.rows.iter().enumerate() {
         list = list.child(log_row(theme, k, i, row));
     }

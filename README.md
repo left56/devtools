@@ -1,13 +1,12 @@
 # Devtools
 
-原生、离线优先的开发者工具箱。本分支的产品界面基于 [Rune](https://github.com/anomalyco/rune)，把 JSON、编码、时间戳、哈希、JWT 这类日常操作留在本机完成，而不是贴进随机网页。`main` 上的已发布 v0.2.0 仍是 [GPUI](https://gpui.rs/) 壳，直到本分支合入并发布新版本。
+原生、离线优先的开发者工具箱。产品界面基于 [Rune](https://github.com/anomalyco/rune)，把 JSON、编码、时间戳、哈希、JWT 这类日常操作留在本机完成，而不是贴进随机网页。
 
 默认离线；会访问网络的工具在界面上标明，并由你显式运行。无账号、不同步、无后台剪贴板监听。
 
 研发计划与工程决策见 [docs/plan.md](docs/plan.md)。
 
-> **本分支（`feat/rune-ui`）用 Rune 替换了 GPUI 作为产品界面。**
-> 目录中已注册的工具都有可操作的工作台（复用 `devtools-tools`，不在 UI 里重写算法）。尚未打 `v0.3.0` tag，也尚未发布安装包；当前可下载的仍是 [v0.2.0](https://github.com/left56/devtools/releases/tag/v0.2.0)（GPUI）。钉选、截图与已知限制见 [docs/rune-ui-spike.md](docs/rune-ui-spike.md)。
+> 当前产品是 [Rune](https://github.com/anomalyco/rune) 界面，版本 **0.3.0**（`main`，tag `v0.3.0`）。目录中已注册的工具都有可操作的工作台（复用 `devtools-tools`，不在 UI 里重写算法）。钉选、截图与已知限制见 [docs/rune-ui-spike.md](docs/rune-ui-spike.md)。
 
 
 ## 能力概览
@@ -40,7 +39,7 @@
 
 ## 下载与安装
 
-工作区版本是 **0.3.0**（本分支的 Rune 界面）。预编译包在打 `v0.3.0` tag 并由 CI 出包之前，仍见已发布的 **[v0.2.0 Release](https://github.com/left56/devtools/releases/tag/v0.2.0)**（GPUI 壳，含校验和）：
+预编译包见 **[v0.3.0 Release](https://github.com/left56/devtools/releases/tag/v0.3.0)**（含校验和）：
 
 | 平台 | 产物 |
 | --- | --- |
@@ -63,7 +62,7 @@ sudo xattr -cr /Applications/Devtools.app
 
 3. 再双击打开；第一次也可用右键 →「打开」。
 
-说明：这里的 `xattr` 是 macOS 自带的扩展属性命令，用来清除下载隔离标记，与仓库 `patches/` 里 Rust 的 `xattr` crate 补丁无关。应用包内已带 `AppIcon.icns` 图标。
+说明：这里的 `xattr` 是 macOS 自带的扩展属性命令，用来清除下载隔离标记。应用包内已带 `AppIcon.icns` 图标。
 
 ## 从源码构建
 
@@ -89,23 +88,23 @@ cargo clippy -p devtools-core -p devtools-tools --all-targets -- -D warnings
 ## 仓库布局
 
 ```text
-crates/devtools/        Rune 产品壳：窗口、工作台、主题、快捷键（main / v0.2.0 仍是 GPUI）
-crates/devtools-core/   分类、工具元数据、注册表、搜索（无 GPUI）
+crates/devtools/        Rune 产品壳：窗口、工作台、主题、快捷键
+crates/devtools-core/   分类、工具元数据、注册表、搜索（不依赖界面）
 crates/devtools-tools/  纯函数实现与剪贴板猜测（可移植）
 assets/icon/            应用图标（PNG / SVG / AppIcon.icns）
 docs/                   研发计划、打包与验证记录
 ```
 
-依赖方向：`devtools → devtools-tools → devtools-core`。算法层不引用 Rune 或 GPUI。
+依赖方向：`devtools → devtools-tools → devtools-core`。算法层不引用窗口工具包。
 
 ## 环境
 
 - **Linux x86_64 + X11**：当前已验收主机（`cargo test` / `cargo run`；无独显可用 Mesa lavapipe）。步骤见 [docs/linux-x11-verification.md](docs/linux-x11-verification.md)。
 - **macOS aarch64**：CI 已出包；本机构建仍需 Metal（`xcodebuild -downloadComponent MetalToolchain`）。真机点验与签名分发仍待完善。
 - **Windows x86_64**：实验性产物；壳未做完整验收。
-- rustc：`rust-toolchain.toml` 跟踪 stable。本分支钉选 Rune `dev` @ `e3e98b7d72e963ada34c47f5640b8115ba0d5866`（见 [Rune UI](docs/rune-ui-spike.md)）。
+- rustc：`rust-toolchain.toml` 跟踪 stable。产品界面钉选 Rune `dev` @ `e3e98b7d72e963ada34c47f5640b8115ba0d5866`（见 [Rune UI](docs/rune-ui-spike.md)）。
 
-另见 [M1 验证](docs/m1-validation.md)、[JSON 检查器验证](docs/json-inspector-validation.md)。GPUI 时代的 `xattr` / `grid` 补丁仍在 `patches/`，本分支未再启用。
+另见 [M1 验证](docs/m1-validation.md)、[JSON 检查器验证](docs/json-inspector-validation.md)。
 
 ## 致谢
 

@@ -67,8 +67,8 @@ cargo build --config 'source.crates-io.registry="sparse+https://rsproxy.cn/index
 
 ## 代码入口
 
-- `crates/devtools-tools/src/json/tree.rs`：严格解析结果、有序节点、路径转义和节点取值，无 GPUI。
-- `crates/devtools/src/tree_state.rs`：折叠、导航、选择与子树状态，无 GPUI。
+- `crates/devtools-tools/src/json/tree.rs`：严格解析结果、有序节点、路径转义和节点取值（与窗口无关）。
+- `crates/devtools/src/tree_state.rs`：折叠、导航、选择与子树状态（与窗口无关）。
 - `crates/devtools/src/json_run.rs`：一次解析同时得到输出和检查树。
 - `crates/devtools/src/json_workbench.rs`：分栏、树/文本、路径面板、复制和待更新提示。
 - `crates/devtools/src/main.rs` / `workspace.rs` / `actions.rs`：原生透明标题栏、分类文件夹、侧栏收起与展开和键上下文。

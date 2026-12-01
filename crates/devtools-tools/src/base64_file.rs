@@ -1,4 +1,4 @@
-//! File path ↔ Base64 (paste a path; no native file picker in GPUI 0.2).
+//! File path ↔ Base64 (paste a path; the workbench has no native file picker).
 
 use base64::Engine;
 use std::path::Path;

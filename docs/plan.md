@@ -1,6 +1,6 @@
 # Devtools 研发计划
 
-状态：**v0.2.0 已发布**（GPUI 壳，新增 Log Viewer）；M0–M5 已落盘；侧边栏注册约 80+ 个工具（含 bcrypt / AES / RSA / BIP39，界面为学习向文案）。`feat/rune-ui` 把产品界面从 GPUI 换成 [Rune](https://github.com/anomalyco/rune)，目录工具均有工作台；工作区版本已定为 0.3.0，GitHub Release / 多平台安装包需在合入后打 `v0.3.0` tag，由 `package.yml` 构建。计时器 UI、相机、PDF 等仍暂缓。当前验收主机是 **Linux x86_64**（Rune + lavapipe / Wayland 头文件）；macOS aarch64 / Windows 需 CI 出包后真机点验，签名分发仍待完善。
+状态：**v0.3.0 已发布**（[Rune](https://github.com/anomalyco/rune) 界面）；M0–M5 已落盘；侧边栏注册约 80+ 个工具（含 bcrypt / AES / RSA / BIP39，界面为学习向文案），目录工具均有工作台。多平台安装包由 `package.yml` 在打 tag 时构建。计时器 UI、相机、PDF 等仍暂缓。当前验收主机是 **Linux x86_64**（Rune + lavapipe / Wayland 头文件）；macOS aarch64 / Windows 需 CI 出包后真机点验，签名分发仍待完善。
 
 读者：接下来实现工具或改界面的人。先看「目标和非目标」与「决策」，加工具直接看「新增一个工具」。
 
@@ -18,7 +18,7 @@
 - 侧栏分类常开、标签淡化；选中态用左侧强调条而非重边框。
 - **BatchWorkbench**：一输入 → 多行标注结果（每行复制）。**转换器统一走此台**（与 Date-time 同设计：能自动识别则识别，批量给出相关输出）。`timestamp` / `base64` / `hash` / `case` / 数据格式 / 颜色 / chmod 等。
 - **单行输入**：语义上只接受单值的转换器（CIDR、IPv4、状态码、MIME、颜色、进制等，见 `is_batch_single_line_tool`）用 **上下布局**：顶栏单行输入 + 下方「标签 | 单行值 | 复制」列表，不用高多行文本框，也不用大「结果」面板框住；文档/列表/载荷/多字段协议仍用左右多行布局。
-- **依赖告警**：`patches/xattr-0.2.3` 已改 `uint32_t`→`u32`；数学求值用 `fasteval`（去掉 `meval`→`nom` 1.2.4）。剩余 `proc-macro-error2` future-incompat 来自 GPUI→`stacksafe`，等上游，勿本地硬 patch。`patches/grid-1.0.1` 修补 CVE-2026-42199。
+- **依赖告警**：数学求值用 `fasteval`（去掉 `meval`→`nom` 1.2.4）。不要为依赖告警在仓库里加用不上的本地 patch。
 - 行为：轻量工具实时跑；HTTP/DNS/UUID/ULID/Lorem 显式运行；输入框「粘贴」；无顶栏剪贴板条；无后台剪贴板监听。
 
 参考技能：https://github.com/jaywilburn/refactoring-ui-skill
@@ -39,10 +39,10 @@ Devtools 是一个本机桌面工具箱：
 
 当前版本要达成：
 
-- 可在 Linux x86_64（X11）上完整验收；CI 产出 Linux / macOS aarch64 / Windows 安装包（见 [packaging.md](packaging.md) 与 [v0.2.0](https://github.com/left56/devtools/releases/tag/v0.2.0)）。
+- 可在 Linux x86_64 上完整验收；CI 产出 Linux / macOS aarch64 / Windows 安装包（见 [packaging.md](packaging.md) 与 [v0.3.0](https://github.com/left56/devtools/releases/tag/v0.3.0)）。
 - 侧边栏、分类、搜索、命令面板都能定位工具。
 - 「工具目录」中已实现项可以在窗口里完成一次完整操作：输入、出结果、复制、看到错误位置。
-- 纯文本变换和识别规则有表驱动测试。测试不启动 GPUI。
+- 纯文本变换和识别规则有表驱动测试。测试不启动窗口。
 - 关闭窗口即退出，不留后台监听。
 
 明确不做：
@@ -61,11 +61,10 @@ Devtools 是一个本机桌面工具箱：
 
 这些是事实，不是偏好。
 
-- crates.io 上的 `gpui` 锁定 **0.2.2**（2025-10-22），edition 2024，Apache-2.0。入口是 `Application::new().run`。不要跟 Zed 主分支未发布的 `gpui_platform` 拆分。
-- GPUI 仍是 pre-1.0。0.2.2 没有官方多行文本框。壳内自研够用的文本输入。
-- 平台 feature：Linux 开 `x11`；macOS 开 `font-kit`。workspace 关掉 GPUI default features（避免无意义卷进未验收的 Wayland 等）。
-- macOS 本机构建需要 Metal：`xcodebuild -downloadComponent MetalToolchain`。GitHub `macos-15` runner 自带 Metal SDK，打包工作流不再下载 MetalToolchain。
-- 工具 crate 保持无 GPUI、无 `unsafe`。跨平台壳行为以各平台实际编译/点验为准，不提前写进验收。
+- 产品界面是 [Rune](https://github.com/anomalyco/rune)（预发布）。钉选 `dev` 上的一个不会被改写的 commit，并把该修订根清单里的 `[patch.crates-io]` 抄进工作区；Cargo 不会从 git 依赖继承 patch。升级时同时改 `rune`、`rune-kit` 和全部 patch 的 `rev`，并在本文记下 commit 和原因。当前钉选见 [rune-ui-spike.md](rune-ui-spike.md)。
+- Linux 构建需要 `libxkbcommon-dev` 和 `libwayland-dev`（以及 Vulkan / 软件光栅依赖）。无窗口验收可用 `--snap`；无独显主机可用 Mesa lavapipe。
+- macOS 本机构建可能需要 Metal：`xcodebuild -downloadComponent MetalToolchain`。GitHub `macos-15` runner 自带 Metal SDK，打包工作流不再下载 MetalToolchain。
+- 工具 crate 保持不依赖窗口工具包、禁止 `unsafe`。跨平台壳行为以各平台实际编译/点验为准，不提前写进验收。
 - `serde_json` workspace 依赖打开 `preserve_order`：对象键顺序是行为的一部分。
 
 ## 当前状态
@@ -98,7 +97,6 @@ Devtools 是一个本机桌面工具箱：
 - **Linux x86_64 + X11**：已可构建并窗口验收（见 [linux-x11-verification.md](linux-x11-verification.md)）。
 - **macOS aarch64**：CI 出 `.app` zip / unsigned dmg；本机仍需 Metal；真机点验下一轮。
 - **Windows x86_64**：实验性 zip；`windows-manifest` 占位。
-- `xattr` 0.2 与新 `libc` 用 `patches/xattr-0.2.3`；`grid` CVE 用 `patches/grid-1.0.1`。
 
 验收命令：
 
@@ -118,7 +116,7 @@ cargo clippy -p devtools-core -p devtools-tools --all-targets -- -D warnings
 ## 架构
 
 ```text
-devtools            窗口壳、主题、快捷键、每个工具的交互状态（本分支为 Rune；v0.2.0 / main 为 GPUI）
+devtools            窗口壳、主题、快捷键、每个工具的交互状态（Rune）
     |
     v
 devtools-tools      纯函数、错误类型、剪贴板猜测
@@ -127,10 +125,10 @@ devtools-tools      纯函数、错误类型、剪贴板猜测
 devtools-core       分类、ToolMeta、注册表、搜索、稳定 id
 ```
 
-- `devtools-core` 和 `devtools-tools` 禁止依赖 GPUI，也禁止 `unsafe`。
+- `devtools-core` 和 `devtools-tools` 禁止依赖窗口工具包，也禁止 `unsafe`。
 - 壳可以依赖工具 crate。工具 crate 不能依赖壳。
 - 注册表是壳可以展示的工具的名单。`devtools_core::ids` 里可以提前放稳定 id，但没实现的工具不得放进 `catalog()`。
-- 交互工具的状态放在壳里。它们调用 tools crate 里的纯函数，不把 GPUI 类型传进 tools。
+- 交互工具的状态放在壳里。它们调用 tools crate 里的纯函数，不把窗口类型传进 tools。
 - 纯文本变换不必上 trait。一个工具一个模块，导出 `meta()` 和具体函数即可。
 
 数据流：
@@ -147,13 +145,13 @@ devtools-core       分类、ToolMeta、注册表、搜索、稳定 id
 
 下面每一条都是当前决定。被否决的方案只在它很可能被再次提出时保留。
 
-1. **锁定 `gpui` 0.2.2，不跟 Zed 主分支。**\
-   理由：0.2.2 有 crates.io 版本和可引用的示例。主分支已经改成尚未发布的 `gpui_platform`。\
-   否决：把 GPUI 当 git submodule 或每天升级。\
-   升级条件：0.2.2 缺少而且无法在应用内补上的 API，或有影响正确性的缺陷。升级时锁一个 commit，并在本文记上 commit 和原因。
+1. **钉选 Rune 的某个 `dev` commit，不跟上游主分支漂移。**\
+   理由：Rune 仍是预发布，接口会变；工作区必须同时钉住 `rune`、`rune-kit` 和该修订的 `[patch.crates-io]`。\
+   否决：用浮动 branch 依赖，或每天升级。\
+   升级条件：钉选修订缺少而且无法在应用内补上的 API，或有影响正确性的缺陷。升级时锁一个 commit，并在本文与 [rune-ui-spike.md](rune-ui-spike.md) 记上 commit 和原因。
 
-2. **按平台精确开 GPUI feature。**\
-   macOS 只开 `font-kit`；Linux 开 `x11`。不要为了「看起来完整」打开 default features。
+2. **Linux 按实际构建依赖安装系统库，不为「看起来完整」打开额外功能。**\
+   构建需要 `libxkbcommon-dev` 和 `libwayland-dev`，以及 Vulkan / 软件光栅依赖。不要把未验收的平台后端或额外 feature 默认打开。
 
 3. **界面文案用中文，工具名保持开发者会搜索的英文。**\
    分类显示「数据」「编码」。工具显示 "JSON"、"JWT"。关键词同时包含中文和英文。\
@@ -221,7 +219,7 @@ id 一旦发布给注册表就不要改。显示名可以改。完整名单以 `
 
 ### M6 分发（进行中）
 
-- CI 多平台 Package 与 `v0.2.0` Release 已通（Linux tar.gz/deb、macOS aarch64 zip/dmg、Windows zip）；`v0.1.0` 为首发。
+- CI 多平台 Package 与 `v0.3.0` Release 已通（Linux tar.gz/deb、macOS aarch64 zip/dmg、Windows zip）；此前有 `v0.2.0`、`v0.1.0`。
 - 签名和 notarization 取决于还没定的 Apple 账号。
 - macOS Intel（`macos-13`）矩阵已因排队问题暂缓。
 
@@ -230,7 +228,7 @@ id 一旦发布给注册表就不要改。显示名可以改。完整名单以 `
 | 状态 | 说明 |
 | --- | --- |
 | 已有大量离线小工具 | 编码/哈希/JWT/OTP/HMAC/bcrypt、AES、RSA、BIP39、UUID/ULID、Date-time、进制与颜色、JSON 全家桶、Markdown/SQL 启发式、网络与图形扩展等 |
-| 暂缓及原因 | **Chronometer**：需 GPUI 定时器 UI。**Camera / Device info**：硬件 API。**PDF**：重解析。**html-wysiwyg**：富文本。**Emoji picker**：完整表情包面板。**MAC vendor lookup**：需 OUI 库/联网。**Benchmark builder**：长任务与图表。完整 FIGlet / libphonenumber：体积与数据。 |
+| 暂缓及原因 | **Chronometer**：需定时器 UI。**Camera / Device info**：硬件 API。**PDF**：重解析。**html-wysiwyg**：富文本。**Emoji picker**：完整表情包面板。**MAC vendor lookup**：需 OUI 库/联网。**Benchmark builder**：长任务与图表。完整 FIGlet / libphonenumber：体积与数据。 |
 
 安全类（bcrypt / encrypt / rsa / bip39）均 Offline；界面写明学习/调试用途。
 
@@ -240,7 +238,7 @@ id 一旦发布给注册表就不要改。显示名可以改。完整名单以 `
 
 1. 如果没有稳定 id，加到 `devtools_core::ids`。用短横线小写英文，之后不改。
 2. 在 `devtools-tools` 加模块。导出 `meta()` 和纯函数。错误类型带上用户能看懂的位置信息。
-3. 先写失败测试，再写实现。不要测 GPUI。
+3. 先写失败测试，再写实现。不要测窗口壳。
 4. 确认 `NetworkUse`。拿不准就当它会联网，不要默认成离线。
 5. 把 `meta()` 放进 `catalog()`。这时界面会列出它。没接编辑器之前，`availability` 用 `LogicOnly`。
 6. 在壳里接输入和输出。接完改为 `Ready`。转换器优先 `BatchWorkbench`。
@@ -253,13 +251,13 @@ id 一旦发布给注册表就不要改。显示名可以改。完整名单以 `
 
 | 风险 | 影响 | 处理 |
 | --- | --- | --- |
-| GPUI 0.2.2 停在 2025-10，主分支已经分叉 | 缺 API 时不能随手升级 | 按决策 1。能在应用里补的交互就在应用里补 |
-| 没有现成多行编辑器 | 交互能力受限于自研文本框 | 只做够用的输入；高亮不是第一版目标 |
-| GPUI 编译慢 | 反馈变慢 | 算法放在 `devtools-tools`，日常用 `cargo test -p devtools-tools` |
-| 本机缺少 Metal Toolchain | macOS `gpui` 构建失败 | `xcodebuild -downloadComponent MetalToolchain` |
+| Rune 仍是预发布，接口会变 | 缺 API 时不能随手升级 | 按决策 1。能在应用里补的交互就在应用里补 |
+| 没有现成多行编辑器 | 交互能力受限于壳里的文本控件 | 只做够用的输入；高亮不是第一版目标 |
+| 窗口 crate 编译偏慢 | 反馈变慢 | 算法放在 `devtools-tools`，日常用 `cargo test -p devtools-tools` |
+| 本机缺少 Metal Toolchain | macOS 构建失败 | `xcodebuild -downloadComponent MetalToolchain` |
 | 识别误判 | 用户不信任建议 | 不自动切换；规则宁可漏报 |
 | 窗口关闭后进程不退 | 看起来像后台驻留 | 按官方示例；关窗退出已测 |
-| 有人打开 default features | 构建卷进未验收后端 | 依赖集中在 workspace；改 feature 先看「约束」 |
+| 有人打开未验收的 feature 或松开 Rune 钉选 | 构建卷进未验收后端，或接口悄然变化 | 依赖集中在 workspace；改 feature 或升级 Rune 先看「约束」与决策 1 |
 | 工具输入被记进日志或最近使用 | 和离线工具箱的信任相反 | 最近使用只存工具 id。没有日志就不要先加日志 |
 
 ## 未决问题

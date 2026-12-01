@@ -1,4 +1,4 @@
-//! UI-free dispatch into `devtools-tools`. Mirrors the former GPUI batch runner.
+//! UI-free dispatch into `devtools-tools`.
 
 use devtools_core::ids;
 use devtools_tools::base64::{Alphabet as B64Alphabet, Base64Mode};

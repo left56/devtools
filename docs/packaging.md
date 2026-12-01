@@ -1,6 +1,6 @@
 # 各平台安装包（GitHub Actions）
 
-仓库用 GitHub Actions 在 **Linux / macOS / Windows** 上编译 Rune 产品界面，并上传可下载的安装包。Windows 仍为实验性（未真机验收）。`main` 上已发布的 v0.2.0 安装包仍是 GPUI 壳。
+仓库用 GitHub Actions 在 **Linux / macOS / Windows** 上编译 Rune 产品界面，并上传可下载的安装包。Windows 仍为实验性（未真机验收）。当前发布是 [v0.3.0](https://github.com/left56/devtools/releases/tag/v0.3.0)。
 
 工作流 YAML 在 **`.github/workflows/`**（`ci.yml`、`package.yml`）。`ci/workflows/` 下保留同名副本，便于本地对照；以 `.github/workflows/` 为准。
 
@@ -22,7 +22,7 @@ git push origin v0.3.0
 
 版本号来自根 `Cargo.toml` 的 `workspace.package.version`（打包脚本读取）；tag 名建议与之对齐。
 
-工作区版本现为 **0.3.0**（Rune UI）。打 `v0.3.0` tag 才会创建对应 GitHub Release。已发布示例仍是 [v0.2.0](https://github.com/left56/devtools/releases/tag/v0.2.0)（GPUI；此前 [v0.1.0](https://github.com/left56/devtools/releases/tag/v0.1.0)）。
+工作区版本现为 **0.3.0**。当前 GitHub Release 是 [v0.3.0](https://github.com/left56/devtools/releases/tag/v0.3.0)（此前 [v0.2.0](https://github.com/left56/devtools/releases/tag/v0.2.0)、[v0.1.0](https://github.com/left56/devtools/releases/tag/v0.1.0)）。
 
 ## 产物矩阵
 

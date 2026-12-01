@@ -1,4 +1,4 @@
-//! Pure tool behavior. No GPUI types.
+//! Pure tool behavior. No window-toolkit types.
 //!
 //! A function in this crate is the authority for what a tool does. Clipboard
 //! guesses in [`suggest`] are deliberately lossy and must not be treated as

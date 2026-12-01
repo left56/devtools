@@ -20,7 +20,7 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
                     .w_full(),
             )
             .child(
-                text("此工作台尚未从 GPUI 迁到 Rune。已迁移的有 Color Inspector、JSON、Base64 和数据格式。")
+                text("没有与当前工具 id 匹配的工作台。已注册的目录工具都有对应页面；若看到这里，说明这个 id 尚未接入。")
                     .font(TextStyle::new(13.0, 400.0))
                     .color(theme.text)
                     .w_full(),

@@ -1,8 +1,8 @@
-# Rune UI（`feat/rune-ui`）
+# Rune UI
 
-本分支把产品界面从 GPUI 换成 [Rune](https://github.com/anomalyco/rune)。`devtools-core` 与 `devtools-tools` 的算法未改；重写的是 `crates/devtools`。
+当前产品界面基于 [Rune](https://github.com/anomalyco/rune)，已合入 `main` 并随 [v0.3.0](https://github.com/left56/devtools/releases/tag/v0.3.0) 发布。`devtools-core` 与 `devtools-tools` 存放算法与目录；窗口壳在 `crates/devtools`。
 
-目录中已注册的工具都有可操作的工作台，不再是占位页。正式安装包仍以 `main` 上已发布的 [v0.2.0](https://github.com/left56/devtools/releases/tag/v0.2.0)（GPUI）为准，直到本分支合入并按 [docs/packaging.md](packaging.md) 打出新 tag。
+目录中已注册的工具都有可操作的工作台。打包与发布流程见 [docs/packaging.md](packaging.md)。
 
 ## 怎么跑
 
@@ -52,8 +52,8 @@ cargo run -p devtools -- --list-scenes
 
 ## 已知限制
 
-- SVG / QR 结果目前以标注行 + 原文展示，尚未做栅格预览（GPUI 壳里的 `svg_preview` 未对等迁入）
+- SVG / QR 结果目前以标注行 + 原文展示，尚未做栅格预览
 - 取色吸管、ColorPicker 色相条与色盘拆行等 Rune 控件限制仍在
 - Rune 仍是预发布，接口会变
-- Windows / macOS 未在这台 Linux 主机上验收；官方多平台安装包仍需按现有 `package.yml` 在 CI 上构建
+- Windows / macOS 未在这台 Linux 主机上验收；官方多平台安装包由现有 `package.yml` 在 CI 上构建
 - 无 Vulkan 时 Rune 可回退到 CPU 绘制；离屏 `--snap` 已在本机用 lavapipe 跑通

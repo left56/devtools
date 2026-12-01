@@ -14,7 +14,7 @@ cargo clippy -p devtools-core -p devtools-tools -p devtools --all-targets -- -D 
 cargo fmt --all -- --check
 ```
 
-本机用临时 `--config` registry 参数取依赖，随后在相同参数下离线验证。没有写仓库或用户级 Cargo 镜像配置。Clippy 的临时参数放在 `clippy` 子命令之后，确保内部 Cargo 调用也收到参数。所有 lockfile registry source 都为 `registry+https://github.com/rust-lang/crates.io-index`。GPUI 固定 `=0.2.2`、关闭 default features、仅启用 `font-kit`；`unicode-segmentation =1.10.1` 只由 `devtools` 直接依赖。
+本机用临时 `--config` registry 参数取依赖，随后在相同参数下离线验证。没有写仓库或用户级 Cargo 镜像配置。Clippy 的临时参数放在 `clippy` 子命令之后，确保内部 Cargo 调用也收到参数。所有 lockfile registry source 都为 `registry+https://github.com/rust-lang/crates.io-index`。当时 `unicode-segmentation =1.10.1` 只由 `devtools` 直接依赖。
 
 总计 21 个单测：壳 8、core 3、tools 10。测试不启动窗口。
 
@@ -53,9 +53,9 @@ cargo fmt --all -- --check
 
 ## 后续开发入口
 
-- `crates/devtools/src/buffer.rs`：无 GPUI 的文本、选区、IME 与撤销状态。
+- `crates/devtools/src/buffer.rs`：与窗口无关的文本、选区、IME 与撤销状态。
 - `crates/devtools/src/text_field.rs`：逐行整形、绘制、鼠标、键盘、剪贴板、输入法接口和滚动。
-- `crates/devtools/src/json_run.rs`：无 GPUI 的 JSON 运行状态和错误偏移。
+- `crates/devtools/src/json_run.rs`：与窗口无关的 JSON 运行状态和错误偏移。
 - `crates/devtools/src/json_workbench.rs`：输入/结果实体、运行、清空和复制按钮。
 - `crates/devtools/src/workspace.rs` / `actions.rs`：注册表搜索、命令面板及上下文键绑定。
 

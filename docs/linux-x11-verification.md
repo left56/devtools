@@ -1,7 +1,7 @@
 # Linux x86_64 验证记录
 
-日期：2026-10-23（Asia/Shanghai）记录的是当时的 GPUI / X11 点验。  
-2026-12-01：`feat/rune-ui` 在同一类无独显 Linux 主机上用 Rune 做产品界面验收（`libxkbcommon-dev`、`libwayland-dev`，Vulkan 走 Mesa lavapipe；可用 `cargo run -p devtools -- --snap … --settle` 无窗口出图）。截图在 `/workspace/devtools-rune-preview/`（不进 git）。
+日期：2026-10-23（Asia/Shanghai）记录的是当时的 Linux / X11 点验。  
+2026-12-01：同一类无独显 Linux 主机上用 Rune 做产品界面验收（`libxkbcommon-dev`、`libwayland-dev`，Vulkan 走 Mesa lavapipe；可用 `cargo run -p devtools -- --snap … --settle` 无窗口出图）。截图在 `/workspace/devtools-rune-preview/`（不进 git）。当前产品界面即此次验收的 Rune 壳（`main` / v0.3.0）。
 
 日期：2026-10-23（Asia/Shanghai）  
 主机：无独显 Linux 盒子，`DISPLAY=:2`（Xvfb），Vulkan 走 Mesa lavapipe。
@@ -30,9 +30,7 @@ cargo clippy -p devtools-core -p devtools-tools -p devtools --all-targets -- -D 
 cargo run -p devtools
 ```
 
-当时的 GPUI 壳在 Linux 上开 `x11` feature。本分支的 Rune 壳构建还需要 `libwayland-dev`；无窗口 `--snap` 已在 lavapipe 上跑通。Wayland 交互会话未在本机单独验收。
-
-`xattr` 0.2 与新版 `libc` 的 `ENOATTR` 冲突用仓库内 `patches/xattr-0.2.3` 修补（ENODATA）。
+Rune 壳构建需要 `libxkbcommon-dev` 和 `libwayland-dev`；无窗口 `--snap` 已在 lavapipe 上跑通。Wayland 交互会话未在本机单独验收。
 
 ## 已点验
 
@@ -124,7 +122,7 @@ cargo run -p devtools
 ## 明暗主题与侧栏图标（2026-10-24）
 
 - `Theme::light` / `Theme::dark`；`Theme::for_appearance(window.appearance())` + `observe_window_appearance`。
-- Linux X11：GPUI 初始常为 Light；有 xdg-desktop-portal 时随 `color-scheme` 更新。裸 Xvfb 无 portal → 默认 Light。验收可用 `DEVTOOLS_FORCE_THEME=dark|light` 强制色板（不进 prefs）。
+- Linux X11：窗口初始常为浅色；有 xdg-desktop-portal 时随 `color-scheme` 更新。裸 Xvfb 无 portal → 默认浅色。验收可用 `DEVTOOLS_FORCE_THEME=dark|light` 强制色板（不进 prefs）。
 - 侧栏：分类不可折叠，标签用 `theme.faint`；每工具独立字形（`{}` / `64` / `%` / `<>` / `#` / `◈` / `◷` / `0x` / `Aa` / `◉` / `.*` / `⟳` / `◎` / `±` / `↗` / `⌖`），分类淡色 tint。
 - 截图：`/workspace/devtools-linux-verify-theme/final-light-sidebar.png`、`final-dark-sidebar.png`、`final-*-sidebar-crop.png`。
 
