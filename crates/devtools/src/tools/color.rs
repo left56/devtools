@@ -4,7 +4,7 @@ use rune_kit::{ColorPicker, Hsv, Kit};
 
 use crate::app::App;
 use crate::theme::Theme;
-use crate::widgets::{self, StatusKind};
+use crate::widgets;
 
 const DEFAULT_HEX: &str = "#6B93E8";
 const RESULT_LABELS: &[&str] = &["HEX", "hex", "RGB", "HSL", "HSV", "CMYK", "互补"];
@@ -222,12 +222,6 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
         );
     }
 
-    let status = if let Some(err) = &s.color.error {
-        widgets::status_pill(theme, k, err.clone(), StatusKind::Error)
-    } else {
-        widgets::status_pill(theme, k, "实时预览", StatusKind::Success)
-    };
-
     let results = col()
         .key("values-scroll")
         .grow(1.0)
@@ -240,11 +234,11 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
         .w_full()
         .h_full()
         .min_h(0.0)
-        .gap(14.0)
+        .gap(10.0)
         .child(
             row()
                 .w_full()
-                .gap(24.0)
+                .gap(16.0)
                 .flex_wrap()
                 .items_start()
                 .child(col().gap(10.0).child(picker).child(swatch_row))
@@ -252,13 +246,5 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
         )
         .child(value_row);
 
-    widgets::tool_page(
-        theme,
-        k,
-        "Color Inspector",
-        "拖动色盘或输入 #hex / rgb() / hsl()，同步预览并复制各格式。",
-        status,
-        row().w_full(),
-        body,
-    )
+    widgets::pane(theme, k, body)
 }

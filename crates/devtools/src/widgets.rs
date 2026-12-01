@@ -74,8 +74,8 @@ pub fn chip<S: 'static>(
         .role("button")
         .label(caption.clone())
         .cursor(Cursor::Pointer)
-        .px(10.0)
-        .py(5.0)
+        .px(8.0)
+        .py(3.0)
         .radius(k.radius.sm)
         .fill(bg)
         .child(text(caption).font(TextStyle::new(12.0, 500.0)).color(fg))
@@ -99,21 +99,6 @@ pub fn cluster(theme: &Theme, k: &Kit, children: impl IntoIterator<Item = El>) -
     r
 }
 
-pub fn status_pill(theme: &Theme, k: &Kit, caption: impl Into<String>, kind: StatusKind) -> El {
-    let (fg, bg) = match kind {
-        StatusKind::Neutral => (theme.muted, theme.well),
-        StatusKind::Accent => (theme.accent, theme.selected),
-        StatusKind::Warning => (theme.warning, theme.warning_bg),
-        StatusKind::Error => (theme.error, theme.error_bg),
-        StatusKind::Success => (theme.success, theme.success_bg),
-    };
-    el().px(8.0).py(3.0).radius(k.radius.sm).fill(bg).child(
-        text(caption.into())
-            .font(TextStyle::new(11.0, 500.0))
-            .color(fg),
-    )
-}
-
 #[derive(Clone, Copy)]
 pub enum StatusKind {
     Neutral,
@@ -122,6 +107,14 @@ pub enum StatusKind {
     Warning,
     Error,
     Success,
+}
+
+pub fn status_color(theme: &Theme, kind: StatusKind) -> rune::Color {
+    match kind {
+        StatusKind::Neutral | StatusKind::Accent | StatusKind::Success => theme.muted,
+        StatusKind::Warning => theme.warning,
+        StatusKind::Error => theme.error,
+    }
 }
 
 pub fn section_label(theme: &Theme, caption: impl Into<String>) -> El {
@@ -202,9 +195,9 @@ pub fn io_pane(theme: &Theme, k: &Kit, caption: &str, trailing: Option<El>, body
     }
     col()
         .grow(1.0)
-        .min_w(340.0)
-        .min_h(160.0)
-        .gap(6.0)
+        .min_w(280.0)
+        .min_h(120.0)
+        .gap(4.0)
         .child(head)
         .child(well(theme, k, body))
 }
@@ -214,52 +207,20 @@ pub fn split_workbench(input: El, output: El) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .gap(14.0)
+        .gap(8.0)
         .flex_wrap()
         .child(input)
         .child(output)
 }
 
-pub fn tool_page(
-    theme: &Theme,
-    k: &Kit,
-    title: &str,
-    purpose: &str,
-    status: El,
-    toolbar: El,
-    body: El,
-) -> El {
+pub fn tool_page(theme: &Theme, k: &Kit, toolbar: El, body: El) -> El {
     pane(
         theme,
         k,
         col()
             .w_full()
             .h_full()
-            .gap(10.0)
-            .child(
-                row()
-                    .w_full()
-                    .gap(12.0)
-                    .items_end()
-                    .child(
-                        col()
-                            .gap(3.0)
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .child(
-                                text(title)
-                                    .font(TextStyle::new(22.0, 650.0))
-                                    .color(theme.text),
-                            )
-                            .child(
-                                text(purpose)
-                                    .font(TextStyle::new(13.0, 400.0))
-                                    .color(theme.muted)
-                                    .w_full(),
-                            ),
-                    )
-                    .child(status),
-            )
+            .gap(8.0)
             .child(toolbar)
             .child(body.grow(1.0).min_h(0.0).min_w(0.0)),
     )
@@ -285,17 +246,16 @@ pub fn toolbar_bar(
         .child(row().gap(6.0).center_y().children(trailing))
 }
 
-pub fn pane(theme: &Theme, k: &Kit, child: El) -> El {
+pub fn pane(theme: &Theme, _k: &Kit, child: El) -> El {
     col()
         .w_full()
         .h_full()
         .min_h(0.0)
         .min_w(0.0)
-        .padding(18.0)
-        .gap(12.0)
-        .radius(k.radius.lg)
-        .fill(theme.panel)
-        .border(1.0, theme.border_subtle)
+        .px(10.0)
+        .py(8.0)
+        .gap(8.0)
+        .fill(theme.bg)
         .child(child)
 }
 
@@ -304,14 +264,14 @@ pub fn syntax_document(theme: &Theme, src: &str, spans: Vec<Span>) -> El {
         return text("结果会显示在这里")
             .font(TextStyle::new(13.0, 400.0))
             .color(theme.faint)
-            .padding(10.0);
+            .padding(8.0);
     }
     text(src)
         .font(TextStyle::new(13.0, 400.0).mono())
         .color(theme.text)
         .w_full()
         .min_w(0.0)
-        .padding(10.0)
+        .padding(8.0)
         .wrap()
         .spans(spans)
 }
@@ -413,22 +373,6 @@ fn next_char(bytes: &[u8], i: usize) -> usize {
         4
     }
     .min(bytes.len() - i)
-}
-
-pub fn paste_hint() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "⌘⇧V"
-    } else {
-        "Ctrl+Shift+V"
-    }
-}
-
-pub fn palette_mod() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "⌘K"
-    } else {
-        "Ctrl+K"
-    }
 }
 
 pub fn search_icon(theme: &Theme, size: f32) -> El {

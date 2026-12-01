@@ -7,6 +7,7 @@ use rune_kit::{Kit, PaletteSeed};
 pub struct Theme {
     pub bg: Color,
     pub sidebar: Color,
+    #[allow(dead_code)]
     pub panel: Color,
     pub well: Color,
     pub border: Color,
@@ -19,11 +20,15 @@ pub struct Theme {
     pub accent_muted: Color,
     #[allow(dead_code)]
     pub accent_fg: Color,
+    #[allow(dead_code)]
     pub success: Color,
+    #[allow(dead_code)]
     pub success_bg: Color,
     pub warning: Color,
+    #[allow(dead_code)]
     pub warning_bg: Color,
     pub error: Color,
+    #[allow(dead_code)]
     pub error_bg: Color,
     pub selected: Color,
     pub syn_key: Color,

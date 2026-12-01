@@ -4,7 +4,7 @@ use rune_kit::Kit;
 
 use crate::app::App;
 use crate::theme::Theme;
-use crate::widgets::{self, StatusKind};
+use crate::widgets;
 
 pub struct Base64State {
     pub input: TextEdit,
@@ -60,16 +60,6 @@ impl Base64State {
 }
 
 pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
-    let kind = if s.base64.ok {
-        if s.base64.input.text.is_empty() {
-            StatusKind::Neutral
-        } else {
-            StatusKind::Success
-        }
-    } else {
-        StatusKind::Error
-    };
-
     let mode_chips = widgets::cluster(
         theme,
         k,
@@ -107,7 +97,7 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
 
     let paste = widgets::ghost_button_tx(
         k,
-        format!("粘贴 {}", widgets::paste_hint()),
+        "粘贴",
         widgets::clipboard_into(widgets::PasteTarget::Base64),
     );
     let clear = widgets::ghost_button(k, "清空", |s: &mut App| {
@@ -122,9 +112,6 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
     widgets::tool_page(
         theme,
         k,
-        "Base64",
-        "编码或解码 Base64，可选标准或 URL-safe 字母表。",
-        widgets::status_pill(theme, k, s.base64.status.clone(), kind),
         widgets::toolbar_bar([mode_chips, alpha_chips], [paste, clear]),
         widgets::split_workbench(
             widgets::io_pane(

@@ -6,7 +6,7 @@ use rune_kit::Kit;
 
 use crate::app::App;
 use crate::theme::Theme;
-use crate::widgets::{self, StatusKind};
+use crate::widgets;
 
 pub struct JsonState {
     pub input: TextEdit,
@@ -92,16 +92,6 @@ impl JsonState {
 }
 
 pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
-    let status_kind = if s.json.ok {
-        if s.json.input.text.trim().is_empty() {
-            StatusKind::Neutral
-        } else {
-            StatusKind::Success
-        }
-    } else {
-        StatusKind::Error
-    };
-
     let mode_chips = widgets::cluster(
         theme,
         k,
@@ -162,7 +152,7 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
 
     let paste = widgets::ghost_button_tx(
         k,
-        format!("粘贴 {}", widgets::paste_hint()),
+        "粘贴",
         widgets::clipboard_into(widgets::PasteTarget::Json),
     );
     let clear = widgets::ghost_button(k, "清空", |s: &mut App| {
@@ -188,9 +178,6 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
     widgets::tool_page(
         theme,
         k,
-        "JSON",
-        "格式化、压缩或检查 JSON，长行会在输出中换行。",
-        widgets::status_pill(theme, k, s.json.status.clone(), status_kind),
         widgets::toolbar_bar([mode_chips, indent_chips], [paste, clear, format]),
         widgets::split_workbench(
             widgets::io_pane(

@@ -11,6 +11,7 @@ use rune_kit::Kit;
 
 use crate::app::App;
 use crate::theme::Theme;
+use crate::widgets::StatusKind;
 use devtools_core::ids;
 
 pub use base64::Base64State;
@@ -59,5 +60,54 @@ pub fn after_paste(s: &mut App) {
         ids::DATA_FORMAT => s.data_format.convert(),
         ids::JSON => s.json.preview_status(),
         _ => {}
+    }
+}
+
+pub fn chrome_status(s: &App) -> (String, StatusKind) {
+    match s.selected {
+        ids::JSON => {
+            let kind = if s.json.ok {
+                if s.json.input.text.trim().is_empty() {
+                    StatusKind::Neutral
+                } else {
+                    StatusKind::Success
+                }
+            } else {
+                StatusKind::Error
+            };
+            (s.json.status.clone(), kind)
+        }
+        ids::COLOR => {
+            if let Some(err) = &s.color.error {
+                (err.clone(), StatusKind::Error)
+            } else {
+                (String::new(), StatusKind::Neutral)
+            }
+        }
+        ids::BASE64 => {
+            let kind = if s.base64.ok {
+                if s.base64.input.text.is_empty() {
+                    StatusKind::Neutral
+                } else {
+                    StatusKind::Success
+                }
+            } else {
+                StatusKind::Error
+            };
+            (s.base64.status.clone(), kind)
+        }
+        ids::DATA_FORMAT => {
+            let kind = if s.data_format.ok {
+                if s.data_format.input.text.trim().is_empty() {
+                    StatusKind::Neutral
+                } else {
+                    StatusKind::Success
+                }
+            } else {
+                StatusKind::Error
+            };
+            (s.data_format.status.clone(), kind)
+        }
+        _ => ("尚未迁移".into(), StatusKind::Warning),
     }
 }

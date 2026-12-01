@@ -4,7 +4,7 @@ use rune_kit::Kit;
 
 use crate::app::App;
 use crate::theme::Theme;
-use crate::widgets::{self, StatusKind};
+use crate::widgets;
 
 pub struct DataFormatState {
     pub input: TextEdit,
@@ -56,16 +56,6 @@ impl DataFormatState {
 }
 
 pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
-    let kind = if s.data_format.ok {
-        if s.data_format.input.text.trim().is_empty() {
-            StatusKind::Neutral
-        } else {
-            StatusKind::Success
-        }
-    } else {
-        StatusKind::Error
-    };
-
     let mut input_chips = vec![widgets::chip(
         theme,
         k,
@@ -105,7 +95,7 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
 
     let paste = widgets::ghost_button_tx(
         k,
-        format!("粘贴 {}", widgets::paste_hint()),
+        "粘贴",
         widgets::clipboard_into(widgets::PasteTarget::DataFormat),
     );
     let clear = widgets::ghost_button(k, "清空", |s: &mut App| {
@@ -120,9 +110,6 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
     widgets::tool_page(
         theme,
         k,
-        "数据格式",
-        "在 JSON、YAML、TOML 与 XML 之间转换。",
-        widgets::status_pill(theme, k, s.data_format.status.clone(), kind),
         widgets::toolbar_bar(
             [
                 widgets::cluster(theme, k, input_chips),
