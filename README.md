@@ -40,7 +40,7 @@
 
 ## 下载与安装
 
-预编译包见 **[v0.2.0 Release](https://github.com/left56/devtools/releases/tag/v0.2.0)**（含校验和）：
+工作区版本是 **0.3.0**（本分支的 Rune 界面）。预编译包在打 `v0.3.0` tag 并由 CI 出包之前，仍见已发布的 **[v0.2.0 Release](https://github.com/left56/devtools/releases/tag/v0.2.0)**（GPUI 壳，含校验和）：
 
 | 平台 | 产物 |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Devtools 研发计划
 
-状态：**v0.2.0 已发布**（GPUI 壳，新增 Log Viewer）；M0–M5 已落盘；侧边栏注册约 80+ 个工具（含 bcrypt / AES / RSA / BIP39，界面为学习向文案）。`feat/rune-ui` 把产品界面从 GPUI 换成 [Rune](https://github.com/anomalyco/rune)，目录工具均有工作台；v0.3.0 发布包尚未打 tag。计时器 UI、相机、PDF 等仍暂缓。当前验收主机是 **Linux x86_64**（Rune + lavapipe / Wayland 头文件）；macOS aarch64 / Windows 需 CI 出包后真机点验，签名分发仍待完善。
+状态：**v0.2.0 已发布**（GPUI 壳，新增 Log Viewer）；M0–M5 已落盘；侧边栏注册约 80+ 个工具（含 bcrypt / AES / RSA / BIP39，界面为学习向文案）。`feat/rune-ui` 把产品界面从 GPUI 换成 [Rune](https://github.com/anomalyco/rune)，目录工具均有工作台；工作区版本已定为 0.3.0，GitHub Release / 多平台安装包需在合入后打 `v0.3.0` tag，由 `package.yml` 构建。计时器 UI、相机、PDF 等仍暂缓。当前验收主机是 **Linux x86_64**（Rune + lavapipe / Wayland 头文件）；macOS aarch64 / Windows 需 CI 出包后真机点验，签名分发仍待完善。
 
 读者：接下来实现工具或改界面的人。先看「目标和非目标」与「决策」，加工具直接看「新增一个工具」。
 
