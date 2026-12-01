@@ -8,8 +8,8 @@ use rune::{Key, KeyEvent, TextEdit, Tx};
 use crate::prefs::{self, Prefs};
 use crate::theme::Theme;
 use crate::tools::{
-    self, Base64State, BatchState, ColorState, DataFormatState, GenerateState, InspectorState,
-    JsonState, LogState, NetworkState,
+    self, Base64State, BatchState, ColorState, DataFormatState, GenerateState, GeoState,
+    InspectorState, JsonState, LogState, NetworkState,
 };
 
 pub struct App {
@@ -17,11 +17,12 @@ pub struct App {
     pub prefs: Prefs,
     pub selected: &'static str,
     pub sidebar_collapsed: bool,
-    pub sidebar_query: TextEdit,
     pub palette_open: bool,
     pub palette_query: TextEdit,
     pub palette_index: usize,
     pub notice: String,
+    /// Sink for paste when no tool field is active (unused in the shipped catalog).
+    pub paste_scratch: TextEdit,
     /// Scene / test override. `None` follows env then the system appearance.
     pub theme_override: Option<bool>,
     pub json: JsonState,
@@ -33,6 +34,7 @@ pub struct App {
     pub inspector: InspectorState,
     pub network: NetworkState,
     pub log: LogState,
+    pub geo: GeoState,
 }
 
 impl App {
@@ -43,11 +45,11 @@ impl App {
             prefs: prefs::load(),
             selected: ids::JSON,
             sidebar_collapsed: false,
-            sidebar_query: TextEdit::new(""),
             palette_open: false,
             palette_query: TextEdit::new(""),
             palette_index: 0,
             notice: String::new(),
+            paste_scratch: TextEdit::new(""),
             theme_override,
             json: JsonState::new(),
             color: ColorState::new(),
@@ -58,6 +60,7 @@ impl App {
             inspector: InspectorState::new(),
             network: NetworkState::new(),
             log: LogState::new(),
+            geo: GeoState::new(),
         }
     }
 
@@ -164,7 +167,7 @@ impl App {
 
     pub fn sidebar_tools(&self, category: Option<Category>) -> Vec<ToolMeta> {
         self.registry
-            .search(&self.sidebar_query.text, category)
+            .search("", category)
             .into_iter()
             .copied()
             .collect()

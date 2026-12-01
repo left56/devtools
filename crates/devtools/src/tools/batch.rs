@@ -8,6 +8,7 @@ use devtools_tools::base64_image::Base64ImageMode;
 use devtools_tools::encrypt_tool::EncryptMode;
 use devtools_tools::hash::HashEncoding;
 use devtools_tools::html_escape::HtmlMode;
+use devtools_tools::ip_calc::IpCalcMode;
 use devtools_tools::number_base::Base;
 use devtools_tools::quantity;
 use devtools_tools::sql_format::SqlMode;
@@ -162,17 +163,13 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
                 k,
                 "输入",
                 None,
-                widgets::well(
-                    theme,
+                widgets::editor_area(
                     k,
-                    widgets::editor_area(
-                        k,
-                        &s.batch.input,
-                        input_placeholder(s.batch.tool_id),
-                        14,
-                        |s: &mut App| &mut s.batch.input,
-                        |s: &mut App, _| s.batch.refresh(),
-                    ),
+                    &s.batch.input,
+                    input_placeholder(s.batch.tool_id),
+                    14,
+                    |s: &mut App| &mut s.batch.input,
+                    |s: &mut App, _| s.batch.refresh(),
                 ),
             ),
             results_pane(s, theme, k),
@@ -187,16 +184,19 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
     )
 }
 
-fn single_input(s: &App, theme: &Theme, k: &Kit) -> El {
-    let field = TextInput::new(&s.batch.input)
-        .placeholder(input_placeholder(s.batch.tool_id))
-        .width(None)
-        .on_edit(|s: &mut App| &mut s.batch.input)
-        .on_change(|s: &mut App, _| s.batch.refresh())
-        .on_submit(|s: &mut App, _| s.batch.refresh())
-        .build(k)
-        .w_full();
-    widgets::well(theme, k, field).h(36.0).grow(0.0).min_h(36.0)
+fn single_input(s: &App, _theme: &Theme, k: &Kit) -> El {
+    let placeholder = if s.batch.tool_id == ids::IP_CALC {
+        s.batch.opts.ip_mode.placeholder()
+    } else {
+        input_placeholder(s.batch.tool_id)
+    };
+    widgets::text_field(
+        k,
+        &s.batch.input,
+        placeholder,
+        |s: &mut App| &mut s.batch.input,
+        |s: &mut App, _| s.batch.refresh(),
+    )
 }
 
 fn results_pane(s: &App, theme: &Theme, k: &Kit) -> El {
@@ -245,7 +245,7 @@ fn results_pane(s: &App, theme: &Theme, k: &Kit) -> El {
             .scroll(ScrollSpec::default())
             .child(list)
     };
-    widgets::io_pane(theme, k, "结果", copy_all, widgets::well(theme, k, body))
+    widgets::io_pane(theme, k, "结果", copy_all, body)
 }
 
 fn result_row(theme: &Theme, k: &Kit, index: usize, label: &str, value: &str) -> El {
@@ -317,6 +317,17 @@ fn options_bar(s: &App, theme: &Theme, k: &Kit) -> Vec<El> {
     let id = s.batch.tool_id;
     let mut out = Vec::new();
     match id {
+        ids::IP_CALC => out.push(mode_chips(
+            theme,
+            k,
+            IpCalcMode::ALL,
+            s.batch.opts.ip_mode,
+            |m| m.label(),
+            |s, m| {
+                s.batch.opts.ip_mode = m;
+                s.batch.refresh();
+            },
+        )),
         ids::URL_ENCODE => out.push(mode_chips(
             theme,
             k,

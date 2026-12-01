@@ -1,5 +1,7 @@
 //! Shared chrome widgets for the Rune UI.
 
+use std::rc::Rc;
+
 use rune::{Cursor, El, Span, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, TextArea, glyphs,
@@ -143,18 +145,54 @@ pub fn editor_area<S: 'static>(
     lens: impl for<'a> Fn(&'a mut S) -> &'a mut rune::TextEdit + 'static,
     on_change: impl Fn(&mut S, &mut Tx) + 'static,
 ) -> El {
+    // Rune's multiline field submits on plain Enter; Shift/Option+Enter insert a
+    // break. Document editors must insert the newline in `on_submit`.
+    let lens = Rc::new(lens);
+    let on_change = Rc::new(on_change);
+    let lens_edit = Rc::clone(&lens);
+    let lens_submit = Rc::clone(&lens);
+    let change = Rc::clone(&on_change);
+    let change_submit = Rc::clone(&on_change);
     TextArea::new(edit)
         .placeholder(placeholder)
         .plain()
         .width(None)
         .rows(rows)
-        .on_edit(lens)
-        .on_change(on_change)
+        .reveal_caret_on_focus(true)
+        .on_edit(move |s| lens_edit(s))
+        .on_change(move |s, tx| change(s, tx))
+        .on_submit(move |s, tx| {
+            lens_submit(s).insert("\n");
+            change_submit(s, tx);
+        })
         .build(k)
         .w_full()
         .h_full()
         .min_h(0.0)
         .min_w(0.0)
+}
+
+/// Full-width single-line field with the kit's own chrome only (no extra well).
+/// Wrapping a boxed `TextInput` in [`well`] painted a second frame — in light
+/// mode a white rectangle sitting under the real input.
+pub fn text_field<S: 'static>(
+    k: &Kit,
+    edit: &rune::TextEdit,
+    placeholder: &str,
+    lens: impl for<'a> Fn(&'a mut S) -> &'a mut rune::TextEdit + 'static,
+    on_change: impl Fn(&mut S, &mut Tx) + 'static,
+) -> El {
+    let on_change = Rc::new(on_change);
+    let change = Rc::clone(&on_change);
+    let submit = Rc::clone(&on_change);
+    rune_kit::TextInput::new(edit)
+        .placeholder(placeholder)
+        .width(None)
+        .on_edit(lens)
+        .on_change(move |s, tx| change(s, tx))
+        .on_submit(move |s, tx| submit(s, tx))
+        .build(k)
+        .w_full()
 }
 
 pub fn output_editor(k: &Kit, edit: &rune::TextEdit, rows: usize) -> El {
@@ -398,6 +436,7 @@ pub enum PasteTarget {
     InspectorSecondary,
     Network,
     LogSearch,
+    GeoQuery,
 }
 
 pub fn clipboard_into(target: PasteTarget) -> impl Fn(&mut crate::app::App, &mut Tx) + 'static {
@@ -443,6 +482,9 @@ pub fn clipboard_into(target: PasteTarget) -> impl Fn(&mut crate::app::App, &mut
                 }
                 PasteTarget::LogSearch => {
                     s.log.search.replace_text(pasted);
+                }
+                PasteTarget::GeoQuery => {
+                    s.geo.query.replace_text(pasted);
                 }
             }
             s.notice = "已粘贴".into();

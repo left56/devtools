@@ -260,9 +260,9 @@ const COLORS: &[(&str, &str)] = &[
 ];
 
 const FAMILIES: &[&str] = &[
-    "slate", "gray", "zinc", "neutral", "stone", "red", "orange", "amber", "yellow",
-    "lime", "green", "emerald", "teal", "cyan", "sky", "blue", "indigo", "violet",
-    "purple", "fuchsia", "pink", "rose",
+    "slate", "gray", "zinc", "neutral", "stone", "red", "orange", "amber", "yellow", "lime",
+    "green", "emerald", "teal", "cyan", "sky", "blue", "indigo", "violet", "purple", "fuchsia",
+    "pink", "rose",
 ];
 
 pub fn convert_all(input: &str) -> Result<Vec<(&'static str, String)>, String> {
@@ -300,7 +300,6 @@ pub fn convert_all(input: &str) -> Result<Vec<(&'static str, String)>, String> {
     if rows.is_empty() {
         return Err(format!("未找到：{t}（试 blue-500 或 #3b82f6）"));
     }
-    rows.truncate(24);
     Ok(rows)
 }
 
@@ -335,6 +334,36 @@ fn nearest_hex(input: &str) -> Result<Vec<(&'static str, String)>, String> {
     ])
 }
 
+pub fn families() -> &'static [&'static str] {
+    FAMILIES
+}
+
+pub fn all_colors() -> &'static [(&'static str, &'static str)] {
+    COLORS
+}
+
+pub fn shades(family: &str) -> Vec<(&'static str, &'static str)> {
+    let prefix = format!("{family}-");
+    COLORS
+        .iter()
+        .copied()
+        .filter(|(name, _)| *name == family || name.starts_with(&prefix))
+        .collect()
+}
+
+pub fn parse_hex(input: &str) -> Option<[u8; 3]> {
+    let hex = input.trim().trim_start_matches('#');
+    if hex.len() != 6 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let n = u32::from_str_radix(hex, 16).ok()?;
+    Some([
+        ((n >> 16) & 0xff) as u8,
+        ((n >> 8) & 0xff) as u8,
+        (n & 0xff) as u8,
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -349,7 +378,10 @@ mod tests {
     #[test]
     fn nearest_works() {
         let rows = convert_all("#3b82f6").unwrap();
-        assert!(rows.iter().any(|r| r.0 == "最近" && r.1.contains("blue-500")));
+        assert!(
+            rows.iter()
+                .any(|r| r.0 == "最近" && r.1.contains("blue-500"))
+        );
     }
 
     #[test]

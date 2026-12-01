@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const PREFS_FILE: &str = "prefs.json";
-const MAX_RECENTS: usize = 20;
+const MAX_RECENTS: usize = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct Prefs {
@@ -227,6 +227,15 @@ mod tests {
     }
 
     #[test]
+    fn remaps_legacy_ipv4_tool_ids() {
+        let raw = r#"{"favorites":["ipv4-subnet","ipv4-addr"],"recents":[{"id":"ipv4-range","used_at":1},{"id":"ipv4-subnet","used_at":2}]}"#;
+        let prefs = Prefs::from_json(raw).unwrap();
+        assert!(prefs.is_favorite("ip-calc"));
+        assert!(!prefs.is_favorite("ipv4-subnet"));
+        assert_eq!(prefs.recent_ids(), vec!["ip-calc"]);
+    }
+
+    #[test]
     fn save_load_temp_file() {
         let dir = std::env::temp_dir().join(format!(
             "devtools-prefs-test-{}",
@@ -246,6 +255,18 @@ mod tests {
         let raw = fs::read_to_string(&path).unwrap();
         assert!(!raw.contains("payload"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recents_capped_at_three() {
+        let mut prefs = Prefs::default();
+        prefs.touch_recent("json");
+        prefs.touch_recent("jwt");
+        prefs.touch_recent("diff");
+        prefs.touch_recent("hash");
+        assert_eq!(prefs.recent_ids(), vec!["hash", "diff", "jwt"]);
+        let loaded = Prefs::from_json(&prefs.to_json().unwrap()).unwrap();
+        assert_eq!(loaded.recent_ids(), vec!["hash", "diff", "jwt"]);
     }
 
     #[test]

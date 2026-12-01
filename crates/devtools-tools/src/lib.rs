@@ -9,90 +9,93 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ascii_drawer;
 pub mod base64;
+pub mod base64_file;
+pub mod base64_hex;
+pub mod base64_image;
 pub mod basic_auth;
+pub mod bcrypt_tool;
 pub mod binary_tool;
+pub mod bip39_tool;
 pub mod case;
+pub mod cert_decode;
 pub mod chmod_calc;
+pub mod color_palettes;
 pub mod color_tool;
+pub mod cron_presets;
 pub mod cron_tool;
+pub mod csv_tool;
 pub mod data_format;
 pub mod diff_tool;
 pub mod dns_lookup;
 pub mod docker_compose;
 pub mod email_norm;
+pub mod encrypt_tool;
 pub mod eta_tool;
+pub mod geo_check;
+pub mod git_memo;
 pub mod hash;
 pub mod hmac_tool;
 pub mod html_escape;
 pub mod http_request;
 pub mod http_status;
 pub mod iban_tool;
+pub mod ip_aggregate;
+pub mod ip_calc;
+pub mod ip_location;
 pub mod ipv4_tool;
 pub mod ipv6_ula;
 pub mod json;
+pub mod json_diff_tool;
 pub mod jwt;
+pub mod keycode_info;
 pub mod list_conv;
 pub mod log_viewer;
 pub mod lorem;
 pub mod mac_gen;
 pub mod markdown_html;
+pub mod math_eval;
+pub mod meta_tags;
 pub mod mime_tool;
 pub mod nato_alpha;
+pub mod network_info;
 pub mod number_base;
 pub mod numeronym;
 pub mod obfuscator;
 pub mod otp_tool;
+pub mod page_fetch;
+pub mod password_strength;
 pub mod percentage;
+pub mod phone_tool;
+pub mod qr_tool;
 pub mod quantity;
+pub mod random_port;
+pub mod regex_memo;
 pub mod regex_tool;
 pub mod roman;
+pub mod rsa_tool;
+pub mod ruler_tool;
 pub mod safelink;
 pub mod slugify;
+pub mod speed_test;
 pub mod sql_format;
+pub mod svg_edit;
+pub mod svg_placeholder;
+pub mod tailwind_colors;
 pub mod temperature;
 pub mod text_stats;
 pub mod timestamp;
 pub mod token_gen;
 pub mod ua_parse;
 pub mod ulid_tool;
+pub mod unicode_escape;
 pub mod url_encode;
 pub mod url_parse;
 pub mod uuid_tool;
-pub mod xml_tool;
-pub mod csv_tool;
-pub mod json_diff_tool;
-pub mod password_strength;
-pub mod keycode_info;
-pub mod phone_tool;
-pub mod ascii_drawer;
-pub mod random_port;
-pub mod unicode_escape;
-pub mod qr_tool;
-pub mod wifi_qr;
-pub mod meta_tags;
-pub mod svg_placeholder;
-pub mod cron_presets;
-pub mod math_eval;
-pub mod git_memo;
-pub mod regex_memo;
-pub mod base64_hex;
-pub mod bcrypt_tool;
-pub mod encrypt_tool;
-pub mod rsa_tool;
-pub mod bip39_tool;
-pub mod cert_decode;
-pub mod base64_file;
-pub mod ip_location;
-pub mod network_info;
-pub mod speed_test;
 pub mod whois_tool;
-pub mod page_fetch;
-pub mod base64_image;
-pub mod color_palettes;
-pub mod ruler_tool;
-pub mod svg_edit;
-pub mod tailwind_colors;
+pub mod wifi_qr;
+pub mod xml_tool;
 
 mod suggest;
 
@@ -136,9 +139,9 @@ pub fn catalog() -> Vec<ToolMeta> {
         data_format::meta(),
         xml_tool::meta(),
         sql_format::meta(),
-        ipv4_tool::subnet_meta(),
-        ipv4_tool::addr_meta(),
-        ipv4_tool::range_meta(),
+        ip_calc::meta(),
+        ip_aggregate::meta(),
+        geo_check::meta(),
         ipv6_ula::meta(),
         mac_gen::meta(),
         mime_tool::meta(),
@@ -203,11 +206,7 @@ pub fn is_transform_tool(id: &str) -> bool {
 pub fn is_inspector_tool(id: &str) -> bool {
     matches!(
         id,
-        ids_list::JWT
-            | ids_list::REGEX
-            | ids_list::CRON
-            | ids_list::URL_PARSE
-            | ids_list::DIFF
+        ids_list::JWT | ids_list::REGEX | ids_list::CRON | ids_list::URL_PARSE | ids_list::DIFF
     )
 }
 
@@ -237,9 +236,8 @@ pub fn is_batch_tool(id: &str) -> bool {
             | ids_list::DATA_FORMAT
             | ids_list::SQL_FORMAT
             | ids_list::MARKDOWN_HTML
-            | ids_list::IPV4_SUBNET
-            | ids_list::IPV4_ADDR
-            | ids_list::IPV4_RANGE
+            | ids_list::IP_CALC
+            | ids_list::IP_AGGREGATE
             | ids_list::IPV6_ULA
             | ids_list::MAC_GEN
             | ids_list::MIME
@@ -306,9 +304,7 @@ pub fn is_batch_single_line_tool(id: &str) -> bool {
             | ids_list::TAILWIND_COLORS
             | ids_list::BASIC_AUTH
             | ids_list::EMAIL_NORM
-            | ids_list::IPV4_SUBNET
-            | ids_list::IPV4_ADDR
-            | ids_list::IPV4_RANGE
+            | ids_list::IP_CALC
             | ids_list::MIME
             | ids_list::HTTP_STATUS
             | ids_list::UA_PARSE
@@ -331,9 +327,15 @@ pub fn is_batch_single_line_tool(id: &str) -> bool {
 
 /// Batch tools that need an explicit Generate click (random output).
 pub fn is_batch_generate_tool(id: &str) -> bool {
-    matches!(id, ids_list::IPV6_ULA | ids_list::MAC_GEN | ids_list::RANDOM_PORT | ids_list::RSA_KEYGEN | ids_list::BIP39)
+    matches!(
+        id,
+        ids_list::IPV6_ULA
+            | ids_list::MAC_GEN
+            | ids_list::RANDOM_PORT
+            | ids_list::RSA_KEYGEN
+            | ids_list::BIP39
+    )
 }
-
 
 /// Dedicated log viewer workbench (multi-file stream scan).
 pub fn is_log_viewer_tool(id: &str) -> bool {
@@ -352,6 +354,15 @@ pub fn is_network_tool(id: &str) -> bool {
             | ids_list::WHOIS
             | ids_list::PAGE_FETCH
     )
+}
+
+/// Remap retired tool ids onto the current catalog entry.
+pub fn remap_legacy_id(id: &str) -> &str {
+    match id {
+        ids_list::JSON_YAML | ids_list::JSON_TOML | ids_list::YAML_TOML => ids_list::DATA_FORMAT,
+        ids_list::IPV4_SUBNET | ids_list::IPV4_ADDR | ids_list::IPV4_RANGE => ids_list::IP_CALC,
+        other => other,
+    }
 }
 
 mod ids_list {
@@ -407,8 +418,16 @@ mod tests {
         assert!(is_transform_tool(ids::TOKEN));
         assert!(!is_transform_tool(ids::TIMESTAMP));
         assert!(!is_network_tool(ids::URL_PARSE));
-        assert!(is_batch_single_line_tool(ids::IPV4_SUBNET));
-        assert!(is_batch_single_line_tool(ids::IPV4_ADDR));
+        assert!(is_batch_tool(ids::IP_CALC));
+        assert!(is_batch_tool(ids::IP_AGGREGATE));
+        assert!(is_batch_single_line_tool(ids::IP_CALC));
+        assert!(!is_batch_single_line_tool(ids::IP_AGGREGATE));
+        assert_eq!(remap_legacy_id(ids::IPV4_SUBNET), ids::IP_CALC);
+        assert_eq!(remap_legacy_id(ids::IPV4_RANGE), ids::IP_CALC);
+        assert!(registry.get(ids::IP_CALC).is_some());
+        assert!(registry.get(ids::IPV4_SUBNET).is_none());
+        assert!(registry.get(ids::GEO_CHECK).is_some());
+        assert!(!is_batch_tool(ids::GEO_CHECK));
         assert!(is_batch_single_line_tool(ids::HTTP_STATUS));
         assert!(is_batch_single_line_tool(ids::TIMESTAMP));
         assert!(!is_batch_single_line_tool(ids::BASE64));

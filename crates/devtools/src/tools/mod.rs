@@ -6,11 +6,13 @@ mod color;
 mod data_format;
 mod dispatch;
 mod generate;
+mod geo;
 mod inspector;
 mod json;
 mod log;
 mod network;
 mod placeholder;
+mod tailwind;
 
 use std::path::PathBuf;
 
@@ -31,14 +33,17 @@ pub use batch::BatchState;
 pub use color::ColorState;
 pub use data_format::DataFormatState;
 pub use generate::GenerateState;
+pub use geo::GeoState;
 pub use inspector::InspectorState;
 pub use json::{JsonMode, JsonState};
 pub use log::LogState;
 pub use network::NetworkState;
 
 pub fn is_ported(id: &str) -> bool {
-    matches!(id, ids::JSON | ids::COLOR)
-        || is_batch_tool(id)
+    matches!(
+        id,
+        ids::JSON | ids::COLOR | ids::TAILWIND_COLORS | ids::GEO_CHECK
+    ) || is_batch_tool(id)
         || is_transform_tool(id)
         || is_inspector_tool(id)
         || is_network_tool(id)
@@ -51,6 +56,8 @@ pub fn workbench(s: &App, theme: &Theme, k: &Kit) -> El {
         ids::COLOR => color::view(s, theme, k),
         ids::BASE64 => base64::view(s, theme, k),
         ids::DATA_FORMAT => data_format::view(s, theme, k),
+        ids::TAILWIND_COLORS => tailwind::view(s, theme, k),
+        ids::GEO_CHECK => geo::view(s, theme, k),
         id if is_log_viewer_tool(id) => log::view(s, theme, k),
         id if is_inspector_tool(id) => inspector::view(s, theme, k),
         id if is_network_tool(id) => network::view(s, theme, k),
@@ -66,6 +73,7 @@ pub fn run_active(s: &mut App) {
         ids::COLOR => s.color.refresh(),
         ids::BASE64 => s.base64.convert(),
         ids::DATA_FORMAT => s.data_format.convert(),
+        ids::GEO_CHECK => s.geo.lookup(),
         id if is_log_viewer_tool(id) => s.log.scan(),
         id if is_inspector_tool(id) => s.inspector.refresh(),
         id if is_network_tool(id) => s.network.run(),
@@ -84,12 +92,13 @@ pub fn paste_target(s: &mut App) -> &mut rune::TextEdit {
         ids::COLOR => &mut s.color.hex,
         ids::BASE64 => &mut s.base64.input,
         ids::DATA_FORMAT => &mut s.data_format.input,
+        ids::GEO_CHECK => &mut s.geo.query,
         id if is_log_viewer_tool(id) => &mut s.log.search,
         id if is_inspector_tool(id) => &mut s.inspector.primary,
         id if is_network_tool(id) => &mut s.network.primary,
         id if is_transform_tool(id) => &mut s.generate.name,
         id if is_batch_tool(id) => &mut s.batch.input,
-        _ => &mut s.sidebar_query,
+        _ => &mut s.paste_scratch,
     }
 }
 
@@ -99,6 +108,7 @@ pub fn after_paste(s: &mut App) {
         ids::BASE64 => s.base64.convert(),
         ids::DATA_FORMAT => s.data_format.convert(),
         ids::JSON => s.json.preview_status(),
+        ids::GEO_CHECK => s.geo.lookup(),
         id if is_inspector_tool(id) => s.inspector.refresh(),
         id if is_batch_tool(id) && !is_batch_generate_tool(id) => s.batch.refresh(),
         id if is_batch_tool(id) && id == ids::BIP39 => s.batch.refresh(),
@@ -129,6 +139,11 @@ pub fn chrome_status(s: &App) -> (String, StatusKind) {
             &s.data_format.status,
             s.data_format.ok,
             s.data_format.input.text.trim().is_empty(),
+        ),
+        ids::GEO_CHECK => status_pair(
+            &s.geo.status,
+            s.geo.ok,
+            s.geo.query.text.trim().is_empty() && s.geo.rows.is_empty(),
         ),
         id if is_log_viewer_tool(id) => {
             if s.log.result.truncated && s.log.ok {

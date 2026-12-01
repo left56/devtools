@@ -8,6 +8,7 @@ use devtools_tools::data_format::FormatKind;
 use devtools_tools::encrypt_tool::EncryptMode;
 use devtools_tools::hash::HashEncoding;
 use devtools_tools::html_escape::HtmlMode;
+use devtools_tools::ip_calc::IpCalcMode;
 use devtools_tools::number_base::Base;
 use devtools_tools::sql_format::SqlMode;
 use devtools_tools::svg_edit::SvgMode;
@@ -18,12 +19,12 @@ use devtools_tools::{
     ascii_drawer, base64, base64_file, base64_hex, base64_image, basic_auth, bcrypt_tool,
     binary_tool, bip39_tool, case, cert_decode, chmod_calc, color_palettes, color_tool,
     cron_presets, csv_tool, data_format, docker_compose, email_norm, encrypt_tool, eta_tool,
-    git_memo, hash, hmac_tool, html_escape, http_status, iban_tool, ipv4_tool, ipv6_ula,
-    json_diff_tool, keycode_info, list_conv, mac_gen, markdown_html, math_eval, meta_tags,
-    mime_tool, nato_alpha, number_base, numeronym, obfuscator, otp_tool, password_strength,
-    percentage, phone_tool, qr_tool, random_port, regex_memo, roman, rsa_tool, ruler_tool,
-    safelink, slugify, sql_format, svg_edit, svg_placeholder, tailwind_colors, temperature,
-    text_stats, timestamp, ua_parse, unicode_escape, url_encode, wifi_qr, xml_tool,
+    git_memo, hash, hmac_tool, html_escape, http_status, iban_tool, ip_aggregate, ip_calc,
+    ipv6_ula, json_diff_tool, keycode_info, list_conv, mac_gen, markdown_html, math_eval,
+    meta_tags, mime_tool, nato_alpha, number_base, numeronym, obfuscator, otp_tool,
+    password_strength, percentage, phone_tool, qr_tool, random_port, regex_memo, roman, rsa_tool,
+    ruler_tool, safelink, slugify, sql_format, svg_edit, svg_placeholder, tailwind_colors,
+    temperature, text_stats, timestamp, ua_parse, unicode_escape, url_encode, wifi_qr, xml_tool,
 };
 
 #[derive(Clone)]
@@ -47,6 +48,7 @@ pub struct BatchOpts {
     pub bip39_words: usize,
     pub qty: usize,
     pub rsa_bits: usize,
+    pub ip_mode: IpCalcMode,
 }
 
 impl Default for BatchOpts {
@@ -71,6 +73,7 @@ impl Default for BatchOpts {
             bip39_words: 12,
             qty: 1,
             rsa_bits: 2048,
+            ip_mode: IpCalcMode::Subnet,
         }
     }
 }
@@ -121,9 +124,8 @@ pub fn run_batch(
         ids::DATA_FORMAT => data_format::convert_row(input, opts.data_in, opts.data_out),
         ids::SQL_FORMAT => sql_format::convert_mode(input, opts.sql_mode),
         ids::MARKDOWN_HTML => markdown_html::convert_all(input),
-        ids::IPV4_SUBNET => ipv4_tool::subnet_all(input),
-        ids::IPV4_ADDR => ipv4_tool::addr_all(input),
-        ids::IPV4_RANGE => ipv4_tool::range_all(input),
+        ids::IP_CALC => ip_calc::convert(opts.ip_mode, input),
+        ids::IP_AGGREGATE => ip_aggregate::convert_all(input),
         ids::MIME => mime_tool::convert_all(input),
         ids::HTTP_STATUS => http_status::convert_all(input),
         ids::UA_PARSE => ua_parse::convert_all(input),
@@ -203,6 +205,8 @@ pub fn input_placeholder(tool_id: &str) -> &'static str {
         ids::HMAC => "第一行密钥，其后为消息",
         ids::JSON_DIFF => "左侧 JSON，空行后右侧 JSON",
         ids::TIMESTAMP => "时间戳或日期…",
+        ids::IP_CALC => "IPv4 / IPv6 地址、CIDR 或起止范围",
+        ids::IP_AGGREGATE => "每行一个 IP 或 CIDR，也可用逗号分隔…",
         _ => "输入…",
     }
 }

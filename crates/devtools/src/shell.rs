@@ -14,6 +14,7 @@ pub fn view(s: &App, cx: &mut rune::Cx<App>) -> El {
     let (theme, k) = crate::theme::kit(dark);
     let mut layer = Vec::new();
 
+    let inset = cx.titlebar_inset();
     let body = row()
         .key("shell")
         .w_full()
@@ -23,30 +24,40 @@ pub fn view(s: &App, cx: &mut rune::Cx<App>) -> El {
         .on_drop_files(|s: &mut App, files, _tx| {
             tools::apply_dropped_paths(s, files);
         })
-        .child(sidebar(s, &theme, &k, dark))
+        .child(sidebar(s, &theme, &k, dark, inset))
         .child(main_column(s, &theme, &k).grow(1.0).min_w(0.0));
 
     palette_layer(s, &theme, &k, &mut layer);
     rune_kit::root(body, layer)
 }
 
-fn sidebar(s: &App, theme: &Theme, k: &Kit, dark: bool) -> El {
+/// Leading padding so the sidebar title sits past the macOS traffic lights.
+/// `inset` is `Cx::titlebar_inset()` (0 on Linux/Windows and in full screen).
+fn title_leading(inset: f32) -> f32 {
+    if inset > 0.0 { inset + 8.0 } else { 10.0 }
+}
+
+fn sidebar(s: &App, theme: &Theme, k: &Kit, dark: bool, inset: f32) -> El {
+    let leading = title_leading(inset);
     if s.sidebar_collapsed {
+        let width = 36.0_f32.max(leading + 26.0);
         return col()
             .key("sidebar-collapsed")
-            .w(36.0)
+            .w(width)
             .h_full()
             .fill(theme.sidebar)
             .border_sides([0.0, 1.0, 0.0, 0.0], theme.border)
-            .py(8.0)
-            .child(collapse_button(theme, true));
+            .child(
+                row()
+                    .w_full()
+                    .h(36.0)
+                    .pl(leading)
+                    .pr(8.0)
+                    .center_y()
+                    .window_drag()
+                    .child(collapse_button(theme, true)),
+            );
     }
-
-    let search = TextInput::new(&s.sidebar_query)
-        .placeholder("过滤…")
-        .width(None)
-        .on_edit(|s: &mut App| &mut s.sidebar_query)
-        .build(k);
 
     col()
         .key("sidebar")
@@ -58,14 +69,15 @@ fn sidebar(s: &App, theme: &Theme, k: &Kit, dark: bool) -> El {
             row()
                 .w_full()
                 .h(36.0)
-                .px(10.0)
+                .pl(leading)
+                .pr(10.0)
                 .center_y()
+                .window_drag()
                 .child(
                     widgets::label("Devtools", TextStyle::new(13.0, 600.0), theme.text).grow(1.0),
                 )
                 .child(collapse_button(theme, false)),
         )
-        .child(col().w_full().px(8.0).pb(8.0).child(search))
         .child(
             col()
                 .key("tool-scroll")
@@ -139,22 +151,6 @@ fn theme_toggle(theme: &Theme, k: &Kit, dark: bool) -> El {
 
 fn tool_list(s: &App, theme: &Theme) -> El {
     let mut list = col().key("tool-rows").w_full().gap(1.0);
-    let query = s.sidebar_query.text.trim();
-
-    if !query.is_empty() {
-        let found = s.sidebar_tools(None);
-        list = list.child(section_heading(theme, "搜索结果"));
-        if found.is_empty() {
-            list = list.child(
-                widgets::label("没有匹配的工具", TextStyle::new(12.0, 400.0), theme.faint)
-                    .padding(8.0),
-            );
-        }
-        for tool in found {
-            list = list.child(tool_row(s, theme, &tool, "search"));
-        }
-        return list;
-    }
 
     let favorites: Vec<_> = s
         .prefs
@@ -176,7 +172,7 @@ fn tool_list(s: &App, theme: &Theme) -> El {
         .filter_map(|id| s.registry.get(id).copied())
         .collect();
     if !recents.is_empty() {
-        list = list.child(section_heading(theme, "最近"));
+        list = list.child(section_heading(theme, "最近使用"));
         for tool in &recents {
             list = list.child(tool_row(s, theme, tool, "recent"));
         }
@@ -285,6 +281,7 @@ fn main_column(s: &App, theme: &Theme, k: &Kit) -> El {
         .px(12.0)
         .center_y()
         .gap(8.0)
+        .window_drag()
         .border_sides([0.0, 0.0, 1.0, 0.0], theme.border)
         .child(title)
         .child(
@@ -317,9 +314,11 @@ fn palette_layer(s: &App, theme: &Theme, k: &Kit, layer: &mut Vec<El>) {
     }
     let tools = s.palette_tools();
     let recent_count = s.palette_recent_count().min(tools.len());
+    // `.plain()` so only the surrounding row draws a frame (no double border).
     let search = TextInput::new(&s.palette_query)
         .placeholder("搜索全部工具…")
         .width(None)
+        .plain()
         .on_edit(|s: &mut App| &mut s.palette_query)
         .on_change(|s: &mut App, _| s.palette_index = 0)
         .on_submit(|s: &mut App, _| s.palette_confirm())

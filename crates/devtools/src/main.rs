@@ -7,7 +7,7 @@ mod theme;
 mod tools;
 mod widgets;
 
-use rune::{AppSpec, KeyEvent, Tx};
+use rune::{AppSpec, Chrome, KeyEvent, Tx};
 
 use app::App;
 
@@ -19,13 +19,39 @@ fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     app::on_key(s, ev, tx)
 }
 
+fn window_chrome() -> Chrome {
+    // macOS uses a full-size content view so the app can draw under a transparent
+    // titlebar. Traffic lights then sit over the sidebar header; the view pads by
+    // `cx.titlebar_inset()`. Other platforms keep their native frame and must not
+    // advertise traffic lights, or headless `--snap` would reserve a macOS inset.
+    #[cfg(target_os = "macos")]
+    {
+        Chrome {
+            full_size_content: true,
+            // Center the 14 pt buttons in the 36 pt header: (36 - 14) / 2 = 11.
+            traffic_lights: Some((12.0, 11.0)),
+            drag_regions: true,
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Chrome {
+            full_size_content: false,
+            traffic_lights: None,
+            drag_regions: true,
+        }
+    }
+}
+
 fn main() {
-    rune::run(AppSpec::<App> {
+    rune::App::new(AppSpec::<App> {
         min_size: Some((860.0, 560.0)),
         scenes: SCENES,
         on_key: Some(on_key),
         ..AppSpec::new("Devtools", (1240.0, 780.0), App::init, view)
-    });
+    })
+    .chrome(window_chrome())
+    .run();
 }
 
 const LONG_JSON: &str = r#"{

@@ -228,17 +228,13 @@ fn jwt_view(s: &App, theme: &Theme, k: &Kit) -> El {
                 k,
                 "JWT",
                 None,
-                widgets::well(
-                    theme,
+                widgets::editor_area(
                     k,
-                    widgets::editor_area(
-                        k,
-                        &s.inspector.primary,
-                        "header.payload.signature",
-                        12,
-                        |s: &mut App| &mut s.inspector.primary,
-                        |s: &mut App, _| s.inspector.refresh(),
-                    ),
+                    &s.inspector.primary,
+                    "header.payload.signature",
+                    12,
+                    |s: &mut App| &mut s.inspector.primary,
+                    |s: &mut App, _| s.inspector.refresh(),
                 ),
             ),
             labeled_rows(theme, k, "解码", &rows),
@@ -287,12 +283,7 @@ fn regex_view(s: &App, theme: &Theme, k: &Kit) -> El {
             .h_full()
             .gap(8.0)
             .min_h(0.0)
-            .child(
-                widgets::well(theme, k, pattern)
-                    .h(36.0)
-                    .grow(0.0)
-                    .min_h(36.0),
-            )
+            .child(pattern)
             .child(
                 widgets::split_workbench(
                     widgets::io_pane(
@@ -300,17 +291,13 @@ fn regex_view(s: &App, theme: &Theme, k: &Kit) -> El {
                         k,
                         "文本",
                         None,
-                        widgets::well(
-                            theme,
+                        widgets::editor_area(
                             k,
-                            widgets::editor_area(
-                                k,
-                                &s.inspector.secondary,
-                                "待匹配文本…",
-                                12,
-                                |s: &mut App| &mut s.inspector.secondary,
-                                |s: &mut App, _| s.inspector.refresh(),
-                            ),
+                            &s.inspector.secondary,
+                            "待匹配文本…",
+                            12,
+                            |s: &mut App| &mut s.inspector.secondary,
+                            |s: &mut App, _| s.inspector.refresh(),
                         ),
                     ),
                     labeled_rows(theme, k, "结果", &rows),
@@ -363,7 +350,7 @@ fn cron_view(s: &App, theme: &Theme, k: &Kit) -> El {
             .h_full()
             .gap(8.0)
             .min_h(0.0)
-            .child(widgets::well(theme, k, expr).h(36.0).grow(0.0).min_h(36.0))
+            .child(expr)
             .child(labeled_rows(theme, k, "下次运行", &rows).grow(1.0)),
     )
 }
@@ -407,7 +394,7 @@ fn url_view(s: &App, theme: &Theme, k: &Kit) -> El {
             .h_full()
             .gap(8.0)
             .min_h(0.0)
-            .child(widgets::well(theme, k, field).h(36.0).grow(0.0).min_h(36.0))
+            .child(field)
             .child(labeled_rows(theme, k, "各段", &rows).grow(1.0)),
     )
 }
@@ -437,15 +424,12 @@ fn diff_view(s: &App, theme: &Theme, k: &Kit) -> El {
             );
         }
     }
-    let result = widgets::well(
-        theme,
-        k,
-        el().w_full()
-            .h_full()
-            .min_h(0.0)
-            .scroll(ScrollSpec::default())
-            .child(list),
-    );
+    let result = el()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
+        .child(list);
     widgets::tool_page(
         theme,
         k,
@@ -462,17 +446,13 @@ fn diff_view(s: &App, theme: &Theme, k: &Kit) -> El {
                         k,
                         "左侧",
                         None,
-                        widgets::well(
-                            theme,
+                        widgets::editor_area(
                             k,
-                            widgets::editor_area(
-                                k,
-                                &s.inspector.primary,
-                                "原文本…",
-                                10,
-                                |s: &mut App| &mut s.inspector.primary,
-                                |s: &mut App, _| s.inspector.refresh(),
-                            ),
+                            &s.inspector.primary,
+                            "原文本…",
+                            10,
+                            |s: &mut App| &mut s.inspector.primary,
+                            |s: &mut App, _| s.inspector.refresh(),
                         ),
                     ),
                     widgets::io_pane(
@@ -480,17 +460,13 @@ fn diff_view(s: &App, theme: &Theme, k: &Kit) -> El {
                         k,
                         "右侧",
                         None,
-                        widgets::well(
-                            theme,
+                        widgets::editor_area(
                             k,
-                            widgets::editor_area(
-                                k,
-                                &s.inspector.secondary,
-                                "新文本…",
-                                10,
-                                |s: &mut App| &mut s.inspector.secondary,
-                                |s: &mut App, _| s.inspector.refresh(),
-                            ),
+                            &s.inspector.secondary,
+                            "新文本…",
+                            10,
+                            |s: &mut App| &mut s.inspector.secondary,
+                            |s: &mut App, _| s.inspector.refresh(),
                         ),
                     ),
                 )
@@ -567,5 +543,5 @@ fn labeled_rows(theme: &Theme, k: &Kit, caption: &str, rows: &[(String, String)]
             .scroll(ScrollSpec::default())
             .child(list)
     };
-    widgets::io_pane(theme, k, caption, copy_all, widgets::well(theme, k, body))
+    widgets::io_pane(theme, k, caption, copy_all, body)
 }

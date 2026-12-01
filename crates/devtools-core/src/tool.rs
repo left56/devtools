@@ -45,6 +45,10 @@ pub mod ids {
     pub const IPV4_SUBNET: &str = "ipv4-subnet";
     pub const IPV4_ADDR: &str = "ipv4-addr";
     pub const IPV4_RANGE: &str = "ipv4-range";
+    /// Unified IPv4/IPv6 calculator. Legacy ipv4-* ids remap here.
+    pub const IP_CALC: &str = "ip-calc";
+    pub const IP_AGGREGATE: &str = "ip-aggregate";
+    pub const GEO_CHECK: &str = "geo-check";
     pub const IPV6_ULA: &str = "ipv6-ula";
     pub const MAC_GEN: &str = "mac-gen";
     pub const MIME: &str = "mime";
@@ -95,7 +99,6 @@ pub mod ids {
     pub const PAGE_FETCH: &str = "page-fetch";
     pub const LOG_VIEWER: &str = "log-viewer";
 }
-
 
 /// Whether running the tool contacts the network.
 ///

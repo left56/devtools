@@ -223,7 +223,7 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
             k,
             "结果",
             Some(copy),
-            widgets::well(theme, k, widgets::output_editor(k, &s.generate.output, 16)),
+            widgets::output_editor(k, &s.generate.output, 16),
         ),
     )
 }

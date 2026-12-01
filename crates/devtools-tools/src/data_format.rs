@@ -43,7 +43,15 @@ pub fn meta() -> ToolMeta {
         category: Category::Data,
         summary: "JSON / YAML / TOML / XML 互转：自动识别输入，可改输入与输出类型。",
         keywords: &[
-            "json", "yaml", "yml", "toml", "xml", "转换", "data", "format", "数据格式",
+            "json",
+            "yaml",
+            "yml",
+            "toml",
+            "xml",
+            "转换",
+            "data",
+            "format",
+            "数据格式",
         ],
         network: NetworkUse::Offline,
         availability: Availability::Ready,
@@ -88,12 +96,8 @@ pub fn parse_as(input: &str, kind: FormatKind) -> Result<serde_json::Value, Stri
         return Err("输入为空".into());
     }
     match kind {
-        FormatKind::Json => {
-            serde_json::from_str(t).map_err(|e| format!("JSON 解析失败：{e}"))
-        }
-        FormatKind::Yaml => {
-            serde_yaml::from_str(t).map_err(|e| format!("YAML 解析失败：{e}"))
-        }
+        FormatKind::Json => serde_json::from_str(t).map_err(|e| format!("JSON 解析失败：{e}")),
+        FormatKind::Yaml => serde_yaml::from_str(t).map_err(|e| format!("YAML 解析失败：{e}")),
         FormatKind::Toml => {
             let v = t
                 .parse::<toml::Value>()
@@ -177,10 +181,7 @@ fn json_to_toml_value(v: &serde_json::Value) -> Result<toml::Value, String> {
 
 /// Remap retired sidebar twins onto the unified tool.
 pub fn remap_legacy_id(id: &str) -> &str {
-    match id {
-        ids::JSON_YAML | ids::JSON_TOML | ids::YAML_TOML => ids::DATA_FORMAT,
-        other => other,
-    }
+    crate::remap_legacy_id(id)
 }
 
 #[cfg(test)]

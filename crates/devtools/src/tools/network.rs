@@ -1,11 +1,11 @@
 //! Explicit network tools. Opening a tool never contacts the network.
 
 use devtools_core::ids;
-use devtools_tools::dns_lookup::{self, RecordKind};
+use devtools_tools::dns_lookup::{self, CompareResult, RecordKind};
 use devtools_tools::http_request::{self, Method};
 use devtools_tools::{ip_location, network_info, page_fetch, speed_test, whois_tool};
 use rune::{El, ScrollSpec, TextEdit, TextStyle, Tx, col, el, row, text};
-use rune_kit::{Kit, TextInput};
+use rune_kit::Kit;
 
 use crate::app::App;
 use crate::theme::Theme;
@@ -34,6 +34,9 @@ pub struct NetworkState {
     pub result: NetworkResult,
     pub status: String,
     pub ok: bool,
+    pub dns_kind: RecordKind,
+    pub custom_server: TextEdit,
+    pub dns_compare: Option<CompareResult>,
 }
 
 impl NetworkState {
@@ -47,6 +50,9 @@ impl NetworkState {
             result: NetworkResult::Idle,
             status: "打开工具不会联网 · 点击运行".into(),
             ok: true,
+            dns_kind: RecordKind::Address,
+            custom_server: TextEdit::new(""),
+            dns_compare: None,
         }
     }
 
@@ -56,6 +62,7 @@ impl NetworkState {
             self.result = NetworkResult::Idle;
             self.status = "打开工具不会联网 · 点击运行".into();
             self.ok = true;
+            self.dns_compare = None;
         }
     }
 
@@ -66,6 +73,7 @@ impl NetworkState {
         self.result = NetworkResult::Idle;
         self.status = "打开工具不会联网 · 点击运行".into();
         self.ok = true;
+        self.dns_compare = None;
     }
 
     pub fn run(&mut self) {
@@ -94,22 +102,51 @@ impl NetworkState {
                     Err(err) => Err(err.to_string()),
                 }
             }
-            ids::DNS_LOOKUP => dns_lookup::lookup(&primary, RecordKind::Address)
-                .map(|dns| {
-                    let mut rows = vec![
-                        ("名称".into(), dns.name),
-                        ("类型".into(), dns.kind.label().to_string()),
-                    ];
-                    if dns.addresses.is_empty() {
-                        rows.push(("地址".into(), "（无记录）".into()));
-                    } else {
-                        for addr in dns.addresses {
-                            rows.push(("地址".into(), addr.to_string()));
+            ids::DNS_LOOKUP => {
+                match dns_lookup::compare(&primary, self.dns_kind, &self.custom_server.text) {
+                    Ok(cmp) => {
+                        self.dns_compare = Some(cmp.clone());
+                        let mut rows = vec![
+                            ("名称".into(), cmp.name.clone()),
+                            ("类型".into(), cmp.kind.label().to_string()),
+                            ("系统配置".into(), cmp.system.source.clone()),
+                        ];
+                        if !cmp.system.nameservers.is_empty() {
+                            rows.push(("系统 DNS".into(), cmp.system.nameservers.join(", ")));
                         }
+                        if cmp.mismatch {
+                            rows.push(("对比".into(), "各路径结果不一致".into()));
+                        }
+                        for note in &cmp.notes {
+                            rows.push(("说明".into(), note.clone()));
+                        }
+                        for method in &cmp.results {
+                            if let Some(err) = &method.error {
+                                rows.push((
+                                    method.method.clone(),
+                                    format!("失败（{} ms）：{err}", method.latency_ms),
+                                ));
+                            } else {
+                                let answers = method
+                                    .answers
+                                    .iter()
+                                    .map(|(k, v)| format!("{k} {v}"))
+                                    .collect::<Vec<_>>()
+                                    .join(" · ");
+                                rows.push((
+                                    method.method.clone(),
+                                    format!("{answers}  ({} ms)", method.latency_ms),
+                                ));
+                            }
+                        }
+                        Ok(rows)
                     }
-                    rows
-                })
-                .map_err(|e| e.to_string()),
+                    Err(e) => {
+                        self.dns_compare = None;
+                        Err(e.to_string())
+                    }
+                }
+            }
             ids::IP_LOCATION => ip_location::lookup(&primary),
             ids::NETWORK_INFO => network_info::collect(true),
             ids::SPEED_TEST => speed_test::run(),
@@ -148,6 +185,9 @@ fn placeholder(id: &str) -> &'static str {
 }
 
 pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
+    if s.network.tool_id == ids::DNS_LOOKUP {
+        return dns_view(s, theme, k);
+    }
     let id = s.network.tool_id;
     let mut options = Vec::new();
     if id == ids::HTTP_REQUEST {
@@ -178,13 +218,13 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
 
     let mut input = col().w_full().gap(8.0).min_h(0.0);
     if needs_primary(id) {
-        let field = TextInput::new(&s.network.primary)
-            .placeholder(placeholder(id))
-            .width(None)
-            .on_edit(|s: &mut App| &mut s.network.primary)
-            .build(k)
-            .w_full();
-        input = input.child(widgets::well(theme, k, field).h(36.0).grow(0.0).min_h(36.0));
+        input = input.child(widgets::text_field(
+            k,
+            &s.network.primary,
+            placeholder(id),
+            |s: &mut App| &mut s.network.primary,
+            |_, _| {},
+        ));
     }
     if id == ids::HTTP_REQUEST {
         input = input.child(
@@ -194,17 +234,13 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
                     k,
                     "请求头",
                     None,
-                    widgets::well(
-                        theme,
+                    widgets::editor_area(
                         k,
-                        widgets::editor_area(
-                            k,
-                            &s.network.headers,
-                            "Header: value",
-                            6,
-                            |s: &mut App| &mut s.network.headers,
-                            |_, _| {},
-                        ),
+                        &s.network.headers,
+                        "Header: value",
+                        6,
+                        |s: &mut App| &mut s.network.headers,
+                        |_, _| {},
                     ),
                 ),
                 widgets::io_pane(
@@ -212,17 +248,13 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
                     k,
                     "Body",
                     None,
-                    widgets::well(
-                        theme,
+                    widgets::editor_area(
                         k,
-                        widgets::editor_area(
-                            k,
-                            &s.network.body,
-                            "请求体（可选）",
-                            6,
-                            |s: &mut App| &mut s.network.body,
-                            |_, _| {},
-                        ),
+                        &s.network.body,
+                        "请求体（可选）",
+                        6,
+                        |s: &mut App| &mut s.network.body,
+                        |_, _| {},
                     ),
                 ),
             )
@@ -265,6 +297,115 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
         widgets::toolbar_bar(options, [paste, clear]),
         body,
     )
+}
+
+fn dns_view(s: &App, theme: &Theme, k: &Kit) -> El {
+    let kinds = widgets::cluster(
+        theme,
+        k,
+        RecordKind::ALL.iter().map(|kind| {
+            let kind = *kind;
+            widgets::chip(
+                theme,
+                k,
+                kind.label(),
+                s.network.dns_kind == kind,
+                move |s: &mut App| s.network.dns_kind = kind,
+            )
+        }),
+    );
+    let run = widgets::primary_button(k, "运行对比", |s: &mut App| s.network.run());
+    let paste = widgets::ghost_button_tx(
+        k,
+        "粘贴",
+        widgets::clipboard_into(widgets::PasteTarget::Network),
+    );
+    let clear = widgets::ghost_button(k, "清空", |s: &mut App| s.network.clear());
+
+    let host = widgets::text_field(
+        k,
+        &s.network.primary,
+        "主机名，例如 example.com（也可粘贴 URL）",
+        |s: &mut App| &mut s.network.primary,
+        |_, _| {},
+    );
+    let server = widgets::text_field(
+        k,
+        &s.network.custom_server,
+        "可选：额外 DNS 服务器，例如 1.1.1.1 或 8.8.8.8:53",
+        |s: &mut App| &mut s.network.custom_server,
+        |_, _| {},
+    );
+
+    let hint = widgets::label(
+        "对比本机系统解析器（大多数应用使用）、系统配置的 DNS、公共 UDP DNS 与 DoH。用于排查「nslookup 有结果但网页打不开」。打开工具不会联网。",
+        TextStyle::new(12.0, 400.0),
+        theme.muted,
+    )
+    .w_full()
+    .wrap();
+
+    let body = col()
+        .w_full()
+        .h_full()
+        .gap(8.0)
+        .min_h(0.0)
+        .child(hint)
+        .child(host)
+        .child(server)
+        .child(dns_results(s, theme, k).grow(1.0).min_h(0.0));
+
+    widgets::tool_page(
+        theme,
+        k,
+        widgets::toolbar_bar([kinds, run], [paste, clear]),
+        body,
+    )
+}
+
+fn dns_results(s: &App, theme: &Theme, k: &Kit) -> El {
+    let cmp = s.network.dns_compare.as_ref();
+    let mut rows: Vec<(String, String)> = Vec::new();
+    if let Some(cmp) = cmp {
+        rows.push(("系统配置".into(), cmp.system.source.clone()));
+        if !cmp.system.nameservers.is_empty() {
+            rows.push(("系统 DNS".into(), cmp.system.nameservers.join(", ")));
+        }
+        if !cmp.system.search.is_empty() {
+            rows.push(("search".into(), cmp.system.search.join(" ")));
+        }
+        for note in &cmp.notes {
+            rows.push(("说明".into(), note.clone()));
+        }
+        rows.push((
+            "对比".into(),
+            if cmp.mismatch {
+                "各路径结果不一致".into()
+            } else {
+                "已比较路径结果一致（失败的路径不计入）".into()
+            },
+        ));
+        for method in &cmp.results {
+            if let Some(err) = &method.error {
+                rows.push((
+                    method.method.clone(),
+                    format!("失败（{} ms）：{err}", method.latency_ms),
+                ));
+            } else {
+                let answers = method
+                    .answers
+                    .iter()
+                    .map(|(kind, data)| format!("{kind} {data}"))
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                rows.push((
+                    method.method.clone(),
+                    format!("{answers}  ({} ms)", method.latency_ms),
+                ));
+            }
+        }
+    }
+    result_rows(theme, k, &rows)
 }
 
 fn result_rows(theme: &Theme, k: &Kit, rows: &[(String, String)]) -> El {
@@ -330,5 +471,5 @@ fn result_rows(theme: &Theme, k: &Kit, rows: &[(String, String)]) -> El {
             .scroll(ScrollSpec::default())
             .child(list)
     };
-    widgets::io_pane(theme, k, "结果", copy_all, widgets::well(theme, k, body))
+    widgets::io_pane(theme, k, "结果", copy_all, body)
 }
