@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use devtools_core::{Category, Registry, ToolMeta, ids};
-use rune::{Key, KeyEvent, TextEdit, Tx};
+use rune::{AppHandle, Key, KeyEvent, TextEdit, Tx};
 
 use crate::prefs::{self, Prefs};
 use crate::theme::Theme;
@@ -13,6 +13,8 @@ use crate::tools::{
 };
 
 pub struct App {
+    /// Filled from `main` after `App::new` so background work can update the UI.
+    pub handle: Option<AppHandle<App>>,
     pub registry: Registry,
     pub prefs: Prefs,
     pub selected: &'static str,
@@ -41,6 +43,7 @@ impl App {
     pub fn init() -> Self {
         let theme_override = Theme::force_from_env();
         Self {
+            handle: None,
             registry: Registry::new(devtools_tools::catalog()),
             prefs: prefs::load(),
             selected: ids::JSON,

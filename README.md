@@ -111,3 +111,5 @@ docs/                   研发计划、打包与验证记录
 工具覆盖面与「小工具默认离线、敏感数据不轻易出本机」的思路，受到 [it-tools](https://github.com/CorentinTh/it-tools)（[it-tools.tech](https://it-tools.tech)）启发。本项目为独立的原生桌面实现，并非其移植。
 
 离线地区查询使用的 GeoIP / GeoSite 数据文件、默认目录和同步方式见 [docs/geo-data.md](docs/geo-data.md)。
+
+Speed Test 的 Fast.com 与全球网测（非官方接口）说明、限制与协议来源见 [docs/speed-test.md](docs/speed-test.md)。

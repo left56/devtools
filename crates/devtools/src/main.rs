@@ -44,14 +44,17 @@ fn window_chrome() -> Chrome {
 }
 
 fn main() {
-    rune::App::new(AppSpec::<App> {
+    let app = rune::App::new(AppSpec::<App> {
         min_size: Some((860.0, 560.0)),
         scenes: SCENES,
         on_key: Some(on_key),
         ..AppSpec::new("Devtools", (1240.0, 780.0), App::init, view)
     })
-    .chrome(window_chrome())
-    .run();
+    .chrome(window_chrome());
+    let handle = app.handle();
+    let shared = handle.clone();
+    handle.update(move |s, _| s.handle = Some(shared));
+    app.run();
 }
 
 const LONG_JSON: &str = r#"{

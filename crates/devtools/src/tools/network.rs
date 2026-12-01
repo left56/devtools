@@ -3,9 +3,12 @@
 use devtools_core::ids;
 use devtools_tools::dns_lookup::{self, CompareResult, RecordKind};
 use devtools_tools::http_request::{self, Method};
-use devtools_tools::{ip_location, network_info, page_fetch, speed_test, whois_tool};
+use devtools_tools::speed_test::{self, Source as SpeedSource};
+use devtools_tools::{ip_location, network_info, page_fetch, whois_tool};
 use rune::{El, ScrollSpec, TextEdit, TextStyle, Tx, col, el, row, text};
 use rune_kit::Kit;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::app::App;
 use crate::theme::Theme;
@@ -37,6 +40,11 @@ pub struct NetworkState {
     pub dns_kind: RecordKind,
     pub custom_server: TextEdit,
     pub dns_compare: Option<CompareResult>,
+    pub speed_source: SpeedSource,
+    pub speed: Option<speed_test::Progress>,
+    pub speed_running: bool,
+    pub speed_gen: u64,
+    pub speed_cancel: Option<Arc<AtomicBool>>,
 }
 
 impl NetworkState {
@@ -53,6 +61,11 @@ impl NetworkState {
             dns_kind: RecordKind::Address,
             custom_server: TextEdit::new(""),
             dns_compare: None,
+            speed_source: SpeedSource::FastCom,
+            speed: None,
+            speed_running: false,
+            speed_gen: 0,
+            speed_cancel: None,
         }
     }
 
@@ -63,6 +76,11 @@ impl NetworkState {
             self.status = "打开工具不会联网 · 点击运行".into();
             self.ok = true;
             self.dns_compare = None;
+            if let Some(cancel) = self.speed_cancel.take() {
+                cancel.store(true, Ordering::Relaxed);
+            }
+            self.speed_running = false;
+            self.speed = None;
         }
     }
 
@@ -74,6 +92,12 @@ impl NetworkState {
         self.status = "打开工具不会联网 · 点击运行".into();
         self.ok = true;
         self.dns_compare = None;
+        if let Some(cancel) = self.speed_cancel.take() {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        self.speed_running = false;
+        self.speed = None;
+        self.speed_source = SpeedSource::FastCom;
     }
 
     pub fn run(&mut self) {
@@ -149,7 +173,6 @@ impl NetworkState {
             }
             ids::IP_LOCATION => ip_location::lookup(&primary),
             ids::NETWORK_INFO => network_info::collect(true),
-            ids::SPEED_TEST => speed_test::run(),
             ids::WHOIS => whois_tool::lookup(&primary),
             ids::PAGE_FETCH => page_fetch::fetch(&primary),
             _ => Err("未知联网工具".into()),
@@ -187,6 +210,9 @@ fn placeholder(id: &str) -> &'static str {
 pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
     if s.network.tool_id == ids::DNS_LOOKUP {
         return dns_view(s, theme, k);
+    }
+    if s.network.tool_id == ids::SPEED_TEST {
+        return speed_view(s, theme, k);
     }
     let id = s.network.tool_id;
     let mut options = Vec::new();
@@ -406,6 +432,127 @@ fn dns_results(s: &App, theme: &Theme, k: &Kit) -> El {
         }
     }
     result_rows(theme, k, &rows)
+}
+
+fn speed_view(s: &App, theme: &Theme, k: &Kit) -> El {
+    let sources = widgets::cluster(
+        theme,
+        k,
+        SpeedSource::ALL.iter().map(|source| {
+            let source = *source;
+            widgets::chip(
+                theme,
+                k,
+                source.label(),
+                s.network.speed_source == source,
+                move |s: &mut App| {
+                    if s.network.speed_running {
+                        return;
+                    }
+                    s.network.speed_source = source;
+                    s.network.speed = None;
+                    s.network.status = "打开工具不会联网 · 点击开始测速".into();
+                    s.network.ok = true;
+                },
+            )
+        }),
+    );
+    let start = if s.network.speed_running {
+        widgets::primary_button(k, "停止", |s: &mut App| stop_speed_test(s))
+    } else {
+        widgets::primary_button(k, "开始测速", |s: &mut App| start_speed_test(s))
+    };
+    let clear = widgets::ghost_button(k, "清空", |s: &mut App| s.network.clear());
+
+    let hint = widgets::label(
+        s.network.speed_source.hint(),
+        TextStyle::new(12.0, 400.0),
+        theme.muted,
+    )
+    .w_full()
+    .wrap();
+
+    let rows = if let Some(progress) = &s.network.speed {
+        progress.rows()
+    } else {
+        Vec::new()
+    };
+    let results = result_rows(theme, k, &rows);
+
+    let body = col()
+        .w_full()
+        .h_full()
+        .gap(8.0)
+        .min_h(0.0)
+        .child(hint)
+        .child(results.grow(1.0).min_h(0.0));
+
+    widgets::tool_page(
+        theme,
+        k,
+        widgets::toolbar_bar([sources, start], [clear]),
+        body,
+    )
+}
+
+fn start_speed_test(s: &mut App) {
+    if s.network.speed_running {
+        return;
+    }
+    let Some(handle) = s.handle.clone() else {
+        s.network.status = "内部错误：应用句柄未就绪，无法在后台测速。".into();
+        s.network.ok = false;
+        return;
+    };
+    if let Some(prev) = s.network.speed_cancel.take() {
+        prev.store(true, Ordering::Relaxed);
+    }
+    s.network.speed_gen += 1;
+    let generation = s.network.speed_gen;
+    let source = s.network.speed_source;
+    let cancel = Arc::new(AtomicBool::new(false));
+    s.network.speed_cancel = Some(cancel.clone());
+    s.network.speed_running = true;
+    s.network.ok = true;
+    s.network.status = "正在测速…".into();
+    s.network.speed = Some(speed_test::Progress {
+        source: Some(source),
+        phase: Some(speed_test::Phase::Discover),
+        status: "正在测速…".into(),
+        ..speed_test::Progress::default()
+    });
+    std::thread::spawn(move || {
+        speed_test::run(source, cancel, move |progress| {
+            let handle = handle.clone();
+            handle.update(move |s, _| {
+                if s.network.speed_gen != generation {
+                    return;
+                }
+                let finished = matches!(
+                    progress.phase,
+                    Some(
+                        speed_test::Phase::Done
+                            | speed_test::Phase::Failed
+                            | speed_test::Phase::Canceled
+                    )
+                );
+                s.network.status = progress.status.clone();
+                s.network.ok = progress.error.is_none()
+                    && !matches!(progress.phase, Some(speed_test::Phase::Failed));
+                s.network.speed = Some(progress);
+                if finished {
+                    s.network.speed_running = false;
+                }
+            });
+        });
+    });
+}
+
+fn stop_speed_test(s: &mut App) {
+    if let Some(cancel) = &s.network.speed_cancel {
+        cancel.store(true, Ordering::Relaxed);
+    }
+    s.network.status = "正在停止…".into();
 }
 
 fn result_rows(theme: &Theme, k: &Kit, rows: &[(String, String)]) -> El {
