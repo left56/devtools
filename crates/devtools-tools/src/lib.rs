@@ -172,6 +172,7 @@ pub fn catalog() -> Vec<ToolMeta> {
         base64_file::meta(),
         ip_location::meta(),
         network_info::meta(),
+        speed_test::meta(),
         whois_tool::meta(),
         page_fetch::meta(),
         base64_image::meta(),
@@ -347,6 +348,7 @@ pub fn is_network_tool(id: &str) -> bool {
             | ids_list::DNS_LOOKUP
             | ids_list::IP_LOCATION
             | ids_list::NETWORK_INFO
+            | ids_list::SPEED_TEST
             | ids_list::WHOIS
             | ids_list::PAGE_FETCH
     )
@@ -364,7 +366,7 @@ mod tests {
     #[test]
     fn builtin_catalog_is_unique_and_ready() {
         let registry = Registry::new(catalog());
-        assert_eq!(registry.tools().len(), 84);
+        assert_eq!(registry.tools().len(), 85);
         for tool in registry.tools() {
             assert_eq!(tool.availability, Availability::Ready);
             assert!(registry.contains(tool.id));
@@ -395,7 +397,7 @@ mod tests {
         assert!(is_network_tool(ids::IP_LOCATION));
         assert!(is_network_tool(ids::WHOIS));
         assert!(is_network_tool(ids::NETWORK_INFO));
-        assert!(!is_network_tool(ids::SPEED_TEST));
+        assert!(is_network_tool(ids::SPEED_TEST));
         assert!(is_network_tool(ids::PAGE_FETCH));
         assert!(is_log_viewer_tool(ids::LOG_VIEWER));
         assert!(!is_batch_tool(ids::LOG_VIEWER));

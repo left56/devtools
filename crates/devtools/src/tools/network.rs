@@ -3,7 +3,7 @@
 use devtools_core::ids;
 use devtools_tools::dns_lookup::{self, RecordKind};
 use devtools_tools::http_request::{self, Method};
-use devtools_tools::{ip_location, network_info, page_fetch, whois_tool};
+use devtools_tools::{ip_location, network_info, page_fetch, speed_test, whois_tool};
 use rune::{El, ScrollSpec, TextEdit, TextStyle, Tx, col, el, row, text};
 use rune_kit::{Kit, TextInput};
 
@@ -112,6 +112,7 @@ impl NetworkState {
                 .map_err(|e| e.to_string()),
             ids::IP_LOCATION => ip_location::lookup(&primary),
             ids::NETWORK_INFO => network_info::collect(true),
+            ids::SPEED_TEST => speed_test::run(),
             ids::WHOIS => whois_tool::lookup(&primary),
             ids::PAGE_FETCH => page_fetch::fetch(&primary),
             _ => Err("未知联网工具".into()),
@@ -132,7 +133,7 @@ impl NetworkState {
 }
 
 fn needs_primary(id: &str) -> bool {
-    id != ids::NETWORK_INFO
+    !matches!(id, ids::NETWORK_INFO | ids::SPEED_TEST)
 }
 
 fn placeholder(id: &str) -> &'static str {

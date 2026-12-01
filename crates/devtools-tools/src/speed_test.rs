@@ -10,10 +10,10 @@ pub fn meta() -> ToolMeta {
         id: ids::SPEED_TEST,
         name: "Speed Test",
         category: Category::Web,
-        summary: "测速（搁置，不在侧栏展示）。后续可接全球测速接口。",
+        summary: "粗测下载与延迟（Cloudflare）。单线程短下载；点击「运行」才联网。上传测速未实现。",
         keywords: &["speed", "bandwidth", "latency", "测速", "带宽"],
         network: NetworkUse::Explicit,
-        availability: Availability::LogicOnly,
+        availability: Availability::Ready,
     }
 }
 
@@ -60,8 +60,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn meta_is_explicit() {
+    fn meta_is_explicit_and_ready() {
         assert_eq!(meta().network, NetworkUse::Explicit);
+        assert_eq!(meta().availability, Availability::Ready);
         assert_eq!(meta().id, ids::SPEED_TEST);
     }
 }
