@@ -64,7 +64,7 @@ Devtools 是一个本机桌面工具箱：
 - crates.io 上的 `gpui` 锁定 **0.2.2**（2025-10-22），edition 2024，Apache-2.0。入口是 `Application::new().run`。不要跟 Zed 主分支未发布的 `gpui_platform` 拆分。
 - GPUI 仍是 pre-1.0。0.2.2 没有官方多行文本框。壳内自研够用的文本输入。
 - 平台 feature：Linux 开 `x11`；macOS 开 `font-kit`。workspace 关掉 GPUI default features（避免无意义卷进未验收的 Wayland 等）。
-- macOS 本机构建需要 Metal：`xcodebuild -downloadComponent MetalToolchain`。GitHub `macos-14` runner 自带 Metal SDK，打包工作流不再下载 MetalToolchain。
+- macOS 本机构建需要 Metal：`xcodebuild -downloadComponent MetalToolchain`。GitHub `macos-15` runner 自带 Metal SDK，打包工作流不再下载 MetalToolchain。
 - 工具 crate 保持无 GPUI、无 `unsafe`。跨平台壳行为以各平台实际编译/点验为准，不提前写进验收。
 - `serde_json` workspace 依赖打开 `preserve_order`：对象键顺序是行为的一部分。
 

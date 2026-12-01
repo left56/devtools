@@ -29,7 +29,7 @@ git push origin v0.3.0
 | 平台 | Runner | 产物 | 说明 |
 | --- | --- | --- | --- |
 | Linux x86_64 | `ubuntu-22.04` | `devtools-<ver>-linux-x86_64.tar.gz`、`devtools_<ver>_amd64.deb` | Rune UI；deb 含 `devtools.desktop` + hicolor 图标；构建需 libxkbcommon / libwayland / fontconfig / vulkan 等，运行时也需对应库 |
-| macOS Apple Silicon | `macos-14` | `devtools-<ver>-macos-aarch64.zip`（内含带 `AppIcon.icns` 的 `Devtools.app`）、同名 **unsigned** `.dmg` | runner 自带 Xcode Metal SDK（工作流不下载 MetalToolchain）；未签名 / 未公证，Gatekeeper 会提示；清除隔离见 README |
+| macOS Apple Silicon | `macos-15` | `devtools-<ver>-macos-aarch64.zip`（内含带 `AppIcon.icns` 的 `Devtools.app`）、同名 **unsigned** `.dmg` | runner 自带 Xcode Metal SDK（工作流不下载 MetalToolchain）；未签名 / 未公证，Gatekeeper 会提示；清除隔离见 README |
 | macOS Intel | — | （暂缓；`macos-13` runner 常排队不调度） | 后续补 |
 | Windows x86_64 | `windows-latest` | `devtools-<ver>-windows-x86_64.zip`（`devtools.exe`） | **experimental**；构建失败不阻断 Release。暂无 MSI |
 

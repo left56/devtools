@@ -82,8 +82,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # macos-13 (Intel) often stays queued indefinitely on GitHub; ship Apple Silicon first.
-          - runner: macos-14
+          # macos-14 was retired 2026-11-02; macos-15 is the closest arm64 replacement.
+          - runner: macos-15
             arch: aarch64
             target: aarch64-apple-darwin
     steps:
