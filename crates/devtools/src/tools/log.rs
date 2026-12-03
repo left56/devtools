@@ -1,11 +1,12 @@
-//! Log viewer workbench: multi-file scan, filter, and virtualized-ish row list.
+//! Log viewer workbench: multi-file scan, filter, and a virtualized row list.
 
+use std::borrow::Cow;
 use std::path::PathBuf;
 
 use devtools_tools::log_viewer::{
     self, LogLevel, LogQuery, LogRow, LogSource, ScanResult, format_row_time, row_copy_text,
 };
-use rune::{Color, El, ScrollSpec, Span, TextEdit, TextStyle, Tx, col, el, row, text};
+use rune::{Color, El, GrowthSpec, ScrollSpec, Span, TextEdit, TextStyle, Tx, col, row, text};
 use rune_kit::{Kit, TextInput};
 
 use crate::app::App;
@@ -20,6 +21,9 @@ const LEVELS: [LogLevel; 5] = [
     LogLevel::Trace,
 ];
 
+/// Estimated height of one compact, single-line log row (padding + 12px type).
+const ROW_ESTIMATE: f32 = 28.0;
+
 pub struct LogState {
     pub sources: Vec<LogSource>,
     pub search: TextEdit,
@@ -28,6 +32,8 @@ pub struct LogState {
     pub result: ScanResult,
     pub status: String,
     pub ok: bool,
+    /// Bumped whenever the visible row set changes, so `virtual_rows` can skip a full rekey.
+    pub list_epoch: u64,
 }
 
 impl LogState {
@@ -40,6 +46,7 @@ impl LogState {
             result: ScanResult::default(),
             status: "拖入日志文件或添加路径后扫描".into(),
             ok: true,
+            list_epoch: 0,
         }
     }
 
@@ -69,6 +76,7 @@ impl LogState {
         self.result = ScanResult::default();
         self.status = "拖入日志文件或添加路径后扫描".into();
         self.ok = true;
+        self.list_epoch = self.list_epoch.wrapping_add(1);
     }
 
     pub fn toggle_level(&mut self, level: LogLevel) {
@@ -85,6 +93,7 @@ impl LogState {
             self.result = ScanResult::default();
             self.status = "尚未添加文件".into();
             self.ok = true;
+            self.list_epoch = self.list_epoch.wrapping_add(1);
             return;
         }
         let query = LogQuery {
@@ -111,6 +120,7 @@ impl LogState {
         }
         self.status = status;
         self.result = result;
+        self.list_epoch = self.list_epoch.wrapping_add(1);
     }
 }
 
@@ -172,8 +182,9 @@ pub fn view(s: &App, theme: &Theme, k: &Kit) -> El {
             .h_full()
             .gap(8.0)
             .min_h(0.0)
+            .min_w(0.0)
             .child(sources)
-            .child(list.grow(1.0)),
+            .child(list.grow(1.0).min_h(0.0).min_w(0.0)),
     )
 }
 
@@ -221,38 +232,50 @@ fn level_color(theme: &Theme, level: LogLevel) -> Color {
 }
 
 fn row_list(s: &App, theme: &Theme, k: &Kit) -> El {
-    let mut list = col().w_full().gap(1.0).padding(4.0);
-    // Scan already caps at MAX_SHOWN_ROWS. Render in a scroll view so
-    // long result sets stay usable without a dedicated virtual-list control.
-    for (i, row) in s.log.result.rows.iter().enumerate() {
-        list = list.child(log_row(theme, k, i, row));
-    }
-    if s.log.result.rows.is_empty() {
-        list = list.child(
-            text(if s.log.sources.is_empty() {
-                "拖入或添加日志文件"
-            } else {
-                "没有匹配的行"
-            })
-            .font(TextStyle::new(12.0, 400.0))
-            .color(theme.faint)
-            .padding(10.0),
-        );
-    }
+    let body = if s.log.result.rows.is_empty() {
+        text(if s.log.sources.is_empty() {
+            "拖入或添加日志文件"
+        } else {
+            "没有匹配的行"
+        })
+        .font(TextStyle::new(12.0, 400.0))
+        .color(theme.faint)
+        .padding(10.0)
+    } else {
+        let theme = *theme;
+        let k = k.clone();
+        col()
+            .key("log-rows")
+            .w_full()
+            .growth(GrowthSpec::default())
+            .virtual_rows(
+                s.log.result.rows.len(),
+                ROW_ESTIMATE,
+                |s: &App, i| {
+                    let row = &s.log.result.rows[i];
+                    Cow::Owned(format!("log-{i}-{}:{}", row.source_name, row.line_no))
+                },
+                move |s: &App, i| log_row(&theme, &k, i, &s.log.result.rows[i]),
+            )
+            .virtual_rows_version(s.log.list_epoch)
+    };
     widgets::well(
         theme,
         k,
-        el().w_full()
+        col()
+            .key("log-scroll")
+            .w_full()
             .h_full()
+            .grow(1.0)
             .min_h(0.0)
+            .min_w(0.0)
             .scroll(ScrollSpec::default())
-            .child(list),
+            .child(body),
     )
 }
 
 fn log_row(theme: &Theme, k: &Kit, index: usize, item: &LogRow) -> El {
     let copied = row_copy_text(item);
-    let time = format_row_time(item.timestamp);
     let level = item.level.as_str();
     let level_fg = level_color(theme, item.level);
     let mut spans = Vec::new();
@@ -267,43 +290,51 @@ fn log_row(theme: &Theme, k: &Kit, index: usize, item: &LogRow) -> El {
         .font(TextStyle::new(12.0, 400.0).mono())
         .color(theme.text)
         .spans(spans)
-        .wrap()
+        .truncate()
         .grow(1.0)
         .min_w(0.0);
 
-    row()
+    let mut line = row()
         .key(format!("log-{index}-{}", item.line_no))
         .w_full()
+        .min_w(0.0)
+        .h(ROW_ESTIMATE)
         .gap(8.0)
         .px(6.0)
-        .py(3.0)
-        .center_y()
-        .child(
-            text(time)
+        .center_y();
+
+    // Only reserve a timestamp column when the line actually parsed a time, so
+    // unparsed rows don't leave a wide empty "—" gutter beside the message.
+    if item.timestamp.is_some() {
+        line = line.child(
+            text(format_row_time(item.timestamp))
                 .font(TextStyle::new(11.0, 400.0).mono())
                 .color(theme.faint)
                 .w(168.0),
-        )
-        .child(
-            text(level)
-                .font(TextStyle::new(11.0, 600.0).mono())
-                .color(level_fg)
-                .w(56.0),
-        )
-        .child(
-            text(format!("{}:{}", item.source_name, item.line_no))
-                .font(TextStyle::new(11.0, 400.0).mono())
-                .color(theme.muted)
-                .w(140.0),
-        )
-        .child(message)
-        .child(widgets::copy_icon_button(
-            k,
-            move |s: &mut App, tx: &mut Tx| {
-                tx.copy(copied.clone());
-                s.notice = "已复制（保留换行）".into();
-            },
-        ))
+        );
+    }
+
+    line.child(
+        text(level)
+            .font(TextStyle::new(11.0, 600.0).mono())
+            .color(level_fg)
+            .w(48.0),
+    )
+    .child(
+        text(format!("{}:{}", item.source_name, item.line_no))
+            .font(TextStyle::new(11.0, 400.0).mono())
+            .color(theme.muted)
+            .w(140.0)
+            .truncate_middle(),
+    )
+    .child(message)
+    .child(widgets::copy_icon_button(
+        k,
+        move |s: &mut App, tx: &mut Tx| {
+            tx.copy(copied.clone());
+            s.notice = "已复制（保留换行）".into();
+        },
+    ))
 }
 
 fn char_to_byte(s: &str, char_idx: usize) -> usize {

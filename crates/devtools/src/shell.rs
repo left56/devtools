@@ -298,14 +298,20 @@ fn main_column(s: &App, theme: &Theme, k: &Kit) -> El {
                 .on_press(|s: &mut App| s.toggle_favorite(s.selected)),
         );
 
-    col().w_full().h_full().min_w(0.0).child(header).child(
-        tools::workbench(s, theme, k)
-            .w_full()
-            .h_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .min_w(0.0),
-    )
+    col()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .min_w(0.0)
+        .child(header)
+        .child(
+            tools::workbench(s, theme, k)
+                .w_full()
+                .h_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .min_w(0.0),
+        )
 }
 
 fn palette_layer(s: &App, theme: &Theme, k: &Kit, layer: &mut Vec<El>) {

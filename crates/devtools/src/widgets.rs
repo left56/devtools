@@ -258,6 +258,8 @@ pub fn tool_page(theme: &Theme, k: &Kit, toolbar: El, body: El) -> El {
         col()
             .w_full()
             .h_full()
+            .min_h(0.0)
+            .min_w(0.0)
             .gap(8.0)
             .child(toolbar)
             .child(body.grow(1.0).min_h(0.0).min_w(0.0)),

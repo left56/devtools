@@ -4,6 +4,7 @@ use rune::Color;
 use rune_kit::{Kit, PaletteSeed};
 
 /// Hex strings for the reserved charcoal (not pure black) palette.
+#[derive(Clone, Copy)]
 pub struct Theme {
     pub bg: Color,
     pub sidebar: Color,

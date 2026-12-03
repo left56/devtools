@@ -109,7 +109,8 @@ pub struct LogSource {
 impl LogSource {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, String> {
         let path = path.as_ref();
-        let meta = std::fs::metadata(path).map_err(|e| format!("无法读取 {}: {e}", path.display()))?;
+        let meta =
+            std::fs::metadata(path).map_err(|e| format!("无法读取 {}: {e}", path.display()))?;
         if !meta.is_file() {
             return Err(format!("不是普通文件: {}", path.display()));
         }
@@ -135,7 +136,6 @@ pub struct LogQuery {
     /// Empty means all levels (including Unknown).
     pub levels: Vec<LogLevel>,
 }
-
 
 /// One materialized match row for the UI.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -164,7 +164,6 @@ pub struct ScanResult {
     pub truncated: bool,
     pub errors: Vec<String>,
 }
-
 
 /// Add paths as sources, skipping duplicates and enforcing [`MAX_FILES`].
 pub fn add_sources(existing: &mut Vec<LogSource>, paths: &[PathBuf]) -> Vec<String> {
@@ -231,7 +230,14 @@ pub fn scan(sources: &[LogSource], query: &LogQuery) -> ScanResult {
         if hit_collect_cap {
             break;
         }
-        match scan_one(source, query, &compiled, level_filter.as_deref(), &mut collected, &mut result) {
+        match scan_one(
+            source,
+            query,
+            &compiled,
+            level_filter.as_deref(),
+            &mut collected,
+            &mut result,
+        ) {
             Ok(()) => {}
             Err(e) => result.errors.push(e),
         }
@@ -338,7 +344,9 @@ fn scan_one(
             }
         };
 
-        process_line(source, line_no, line, query, search, levels, collected, result);
+        process_line(
+            source, line_no, line, query, search, levels, collected, result,
+        );
         if collected.len() >= MAX_COLLECT_MATCHES {
             break;
         }
@@ -380,10 +388,12 @@ fn process_line(
         }
     }
 
-    let (ok, highlight) = match search {
-        SearchCompiled::None => (true, Vec::new()),
-        SearchCompiled::Substr(s) => find_substr_hits(line, s),
-        SearchCompiled::Regex(re) => find_regex_hits(line, re),
+    // Match against the raw line so metadata (level, logger, time) stays searchable,
+    // then place highlights on the displayed message, which may be a suffix.
+    let ok = match search {
+        SearchCompiled::None => true,
+        SearchCompiled::Substr(s) => find_substr_hits(line, s).0,
+        SearchCompiled::Regex(re) => find_regex_hits(line, re).0,
     };
     if !ok {
         return;
@@ -394,6 +404,11 @@ fn process_line(
         return;
     }
 
+    let highlight = match search {
+        SearchCompiled::None => Vec::new(),
+        SearchCompiled::Substr(s) => find_substr_hits(&parsed.message, s).1,
+        SearchCompiled::Regex(re) => find_regex_hits(&parsed.message, re).1,
+    };
     let (message, truncated_line, highlight) = truncate_message(parsed.message, highlight);
     collected.push(LogRow {
         source_name: source.file_name.clone(),
@@ -420,6 +435,9 @@ fn parse_line(line: &str) -> ParsedLine {
         return parsed;
     }
     if let Some(parsed) = try_parse_logfmt(trimmed) {
+        return parsed;
+    }
+    if let Some(parsed) = try_parse_delimited(trimmed) {
         return parsed;
     }
     parse_plain(line)
@@ -470,7 +488,8 @@ fn json_to_time(v: &Value) -> Option<DateTime<Utc>> {
 
 fn try_parse_logfmt(line: &str) -> Option<ParsedLine> {
     // Heuristic: at least two key=value tokens and a level= or msg=.
-    if !line.contains('=') || (!line.contains("level=") && !line.contains("msg=") && !line.contains("message="))
+    if !line.contains('=')
+        || (!line.contains("level=") && !line.contains("msg=") && !line.contains("message="))
     {
         return None;
     }
@@ -538,6 +557,73 @@ fn strip_quotes(s: &str) -> &str {
     } else {
         s
     }
+}
+
+fn try_parse_delimited(line: &str) -> Option<ParsedLine> {
+    // Pipe or tab structured lines, e.g.
+    // APPLICATION|INFO|100.80.236.198|37|2026-12-03 00:00:00.000001||id|File.java:78|collect|message
+    let delim = if line.bytes().filter(|b| *b == b'|').count() >= 2 {
+        '|'
+    } else if line.bytes().filter(|b| *b == b'\t').count() >= 2 {
+        '\t'
+    } else {
+        return None;
+    };
+    let fields: Vec<&str> = line.split(delim).collect();
+    let mut level = LogLevel::Unknown;
+    let mut timestamp = None;
+    let mut last_meta = None;
+    for (i, field) in fields.iter().enumerate() {
+        let token = field.trim();
+        if token.is_empty() {
+            continue;
+        }
+        if level == LogLevel::Unknown
+            && let Some(parsed) = LogLevel::parse_token(token)
+        {
+            level = parsed;
+            last_meta = Some(i);
+            continue;
+        }
+        if timestamp.is_none()
+            && let Some(ts) = parse_delimited_timestamp(token)
+        {
+            timestamp = Some(ts);
+            last_meta = Some(i.max(last_meta.unwrap_or(0)));
+        }
+    }
+    if level == LogLevel::Unknown && timestamp.is_none() {
+        return None;
+    }
+
+    // Prefer the suffix after the last extracted field so the list is not a
+    // second copy of "APPLICATION|INFO|<timestamp>|…". Fall back to the raw
+    // line when nothing remains.
+    let message = last_meta
+        .and_then(|i| {
+            let rest = fields[i + 1..].join(&delim.to_string());
+            (!rest.is_empty()).then_some(rest)
+        })
+        .unwrap_or_else(|| line.to_owned());
+
+    Some(ParsedLine {
+        timestamp,
+        level,
+        message,
+    })
+}
+
+/// Field timestamps in delimited logs. Skip short integers (thread ids, status
+/// codes) that [`parse_timestamp_token`] would treat as Unix times.
+fn parse_delimited_timestamp(token: &str) -> Option<DateTime<Utc>> {
+    let digits = token.strip_prefix('-').unwrap_or(token);
+    if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+        let n = digits.len();
+        if n < 10 || n > 16 {
+            return None;
+        }
+    }
+    parse_timestamp_token(token)
 }
 
 fn parse_plain(line: &str) -> ParsedLine {
@@ -838,10 +924,7 @@ pub fn row_copy_text(row: &LogRow) -> String {
 }
 
 /// Split `message` into (plain, highlight?, plain…) segments for colored spans.
-pub fn highlight_segments(
-    message: &str,
-    spans: &[(usize, usize)],
-) -> Vec<(bool, String)> {
+pub fn highlight_segments(message: &str, spans: &[(usize, usize)]) -> Vec<(bool, String)> {
     if spans.is_empty() {
         return vec![(false, message.to_owned())];
     }
@@ -922,6 +1005,81 @@ mod tests {
     }
 
     #[test]
+    fn parses_pipe_delimited_application_info() {
+        let line = "APPLICATION|INFO|100.80.236.198|37|2026-12-03 00:00:00.000001||70703003|ScheduledDataSourceMetricsCollector.java:78|collect|6 to collect DataSourceMetrics";
+        let p = parse_line(line);
+        assert_eq!(p.level, LogLevel::Info);
+        assert!(
+            p.timestamp.is_some(),
+            "timestamp should be parsed from the 5th field"
+        );
+        assert!(
+            p.message.contains("6 to collect DataSourceMetrics"),
+            "message was: {}",
+            p.message
+        );
+        assert!(
+            !p.message.starts_with("APPLICATION|INFO"),
+            "leading metadata should be stripped, got: {}",
+            p.message
+        );
+        let copied = format_row_time(p.timestamp);
+        assert!(
+            copied.starts_with("2026-12-03"),
+            "formatted time was {copied}"
+        );
+    }
+
+    #[test]
+    fn parses_tab_delimited_level_and_time() {
+        let line = "worker\tERROR\t2024-06-01 12:00:00\tdisk full";
+        let p = parse_line(line);
+        assert_eq!(p.level, LogLevel::Error);
+        assert!(p.timestamp.is_some());
+        assert_eq!(p.message, "disk full");
+    }
+
+    #[test]
+    fn scan_pipe_delimited_respects_info_chip() {
+        let path = write_temp(
+            "ngportal.log",
+            "\
+APPLICATION|INFO|10.0.0.1|1|2026-12-03 00:00:00.000001||1|A.java:1|run|hello info
+APPLICATION|DEBUG|10.0.0.1|1|2026-12-03 00:00:01.000001||1|A.java:2|run|hello debug
+",
+        );
+        let src = LogSource::open(&path).unwrap();
+        let q = LogQuery {
+            levels: vec![LogLevel::Info],
+            ..Default::default()
+        };
+        let result = scan(&[src], &q);
+        assert_eq!(result.matched_total, 1);
+        assert_eq!(result.rows[0].level, LogLevel::Info);
+        assert!(result.rows[0].message.contains("hello info"));
+    }
+
+    #[test]
+    fn search_still_matches_stripped_pipe_prefix() {
+        let path = write_temp(
+            "search-prefix.log",
+            "APPLICATION|INFO|10.0.0.1|1|2026-12-03 00:00:00.000001||1|A.java:1|run|payload only\n",
+        );
+        let src = LogSource::open(&path).unwrap();
+        let q = LogQuery {
+            search: "APPLICATION".into(),
+            ..Default::default()
+        };
+        let result = scan(&[src], &q);
+        assert_eq!(result.matched_total, 1);
+        assert!(
+            !result.rows[0].message.contains("APPLICATION"),
+            "message should be the suffix, got {}",
+            result.rows[0].message
+        );
+    }
+
+    #[test]
     fn scan_filters_search_and_level() {
         let path = write_temp(
             "app.log",
@@ -946,14 +1104,8 @@ mod tests {
 
     #[test]
     fn scan_merges_two_files_chronologically() {
-        let a = write_temp(
-            "a.log",
-            "2024-06-01T12:00:00Z INFO from-a\n",
-        );
-        let b = write_temp(
-            "b.log",
-            "2024-06-01T11:00:00Z INFO from-b\n",
-        );
+        let a = write_temp("a.log", "2024-06-01T12:00:00Z INFO from-a\n");
+        let b = write_temp("b.log", "2024-06-01T11:00:00Z INFO from-b\n");
         let sources = vec![LogSource::open(&a).unwrap(), LogSource::open(&b).unwrap()];
         let result = scan(&sources, &LogQuery::default());
         assert_eq!(result.rows.len(), 2);
