@@ -15,10 +15,14 @@
 //! - [`MAX_LINE_CHARS`]: display/message length per row
 //! - [`CONTEXT_RADIUS`]: lines of file context kept on each side of a selected match
 //! - [`MAX_CONTEXT_ROWS`]: hard cap on a context window (`2 * CONTEXT_RADIUS + 1`)
+//! - [`MAX_CONTINUATION_LINES`]: stack-trace / wrapped lines kept after a header match
 //!
-//! Context mode re-reads only a window around one selected line: a ring buffer
-//! of preceding lines and a short tail after the hit, then it stops. The rest
-//! of the file is not materialized.
+//! A line with a recognized level starts an entry. A line without one is a
+//! continuation of the previous entry (Java stack frames, "Caused by:",
+//! wrapped JSON) and inherits that level for filtering. Context mode re-reads
+//! only a window around one selected line: a ring buffer of preceding lines
+//! and a short tail after the hit, then it stops. The rest of the file is not
+//! materialized.
 //!
 //! Out of scope: live `tail -f`, gzip, histogram, query language.
 
@@ -46,6 +50,8 @@ pub const MAX_LINE_CHARS: usize = 4_096;
 pub const CONTEXT_RADIUS: usize = 60;
 /// Hard cap on a context window, including the selected line.
 pub const MAX_CONTEXT_ROWS: usize = CONTEXT_RADIUS * 2 + 1;
+/// Max continuation lines collected after a matching header in one scan.
+pub const MAX_CONTINUATION_LINES: usize = 80;
 /// Reader buffer size (bytes).
 const READ_BUF: usize = 256 * 1024;
 
@@ -164,6 +170,8 @@ pub struct LogRow {
     pub highlight: Vec<(usize, usize)>,
     /// Whether this line satisfies the current search / level / date filter.
     pub is_match: bool,
+    /// True when this line had no recognized level and belongs to the previous entry.
+    pub is_continuation: bool,
 }
 
 /// Outcome of scanning one or more sources.
@@ -239,10 +247,11 @@ pub fn collect_context(
     };
     let mut reader = BufReader::with_capacity(READ_BUF, file);
     let mut buf = Vec::with_capacity(8 * 1024);
-    let mut before: VecDeque<(u64, String)> = VecDeque::new();
+    let mut before: VecDeque<PendingLine> = VecDeque::new();
     let mut line_no = 0u64;
-    let mut hit: Option<(u64, String)> = None;
-    let mut after: Vec<(u64, String)> = Vec::new();
+    let mut hit: Option<PendingLine> = None;
+    let mut after: Vec<PendingLine> = Vec::new();
+    let mut follow: Option<EntryAnchor> = None;
 
     loop {
         buf.clear();
@@ -264,6 +273,7 @@ pub fn collect_context(
             Ok(s) => s.to_owned(),
             Err(_) => String::from_utf8_lossy(&buf).into_owned(),
         };
+        let pending = PendingLine::from_raw(&line, line_no, &mut follow);
         if hit.is_none() {
             if line_no < around_line {
                 if radius == 0 {
@@ -272,15 +282,15 @@ pub fn collect_context(
                 if before.len() == radius {
                     before.pop_front();
                 }
-                before.push_back((line_no, line));
+                before.push_back(pending);
             } else if line_no == around_line {
-                hit = Some((line_no, line));
+                hit = Some(pending);
                 if radius == 0 {
                     break;
                 }
             }
         } else {
-            after.push((line_no, line));
+            after.push(pending);
             if after.len() >= radius {
                 break;
             }
@@ -296,15 +306,15 @@ pub fn collect_context(
     }
 
     let mut rows = Vec::with_capacity(before.len() + 1 + after.len());
-    for (no, line) in before {
-        rows.push(row_from_line(source, no, &line, query, &compiled));
+    for pending in before {
+        rows.push(row_from_pending(source, pending, query, &compiled));
     }
     result.center_index = Some(rows.len());
-    if let Some((no, line)) = hit {
-        rows.push(row_from_line(source, no, &line, query, &compiled));
+    if let Some(pending) = hit {
+        rows.push(row_from_pending(source, pending, query, &compiled));
     }
-    for (no, line) in after {
-        rows.push(row_from_line(source, no, &line, query, &compiled));
+    for pending in after {
+        rows.push(row_from_pending(source, pending, query, &compiled));
     }
     debug_assert!(rows.len() <= MAX_CONTEXT_ROWS);
     result.rows = rows;
@@ -451,6 +461,7 @@ fn scan_one(
     let mut reader = BufReader::with_capacity(READ_BUF, file);
     let mut buf = Vec::with_capacity(8 * 1024);
     let mut line_no: u64 = 0;
+    let mut follow = ScanFollow::default();
 
     loop {
         buf.clear();
@@ -482,6 +493,7 @@ fn scan_one(
                     levels,
                     collected,
                     result,
+                    &mut follow,
                 );
                 if collected.len() >= MAX_COLLECT_MATCHES {
                     break;
@@ -491,7 +503,15 @@ fn scan_one(
         };
 
         process_line(
-            source, line_no, line, query, search, levels, collected, result,
+            source,
+            line_no,
+            line,
+            query,
+            search,
+            levels,
+            collected,
+            result,
+            &mut follow,
         );
         if collected.len() >= MAX_COLLECT_MATCHES {
             break;
@@ -510,27 +530,98 @@ fn process_line(
     levels: Option<&[LogLevel]>,
     collected: &mut Vec<LogRow>,
     result: &mut ScanResult,
+    follow: &mut ScanFollow,
 ) {
-    let (parsed, is_match, highlight) = evaluate_line(line, query, search, levels);
-    if !is_match {
+    if line.trim().is_empty() {
+        return;
+    }
+    let parsed = parse_line(line);
+    let is_continuation = follow.observe(&parsed);
+    let (parsed, is_match, highlight) = evaluate_parsed(
+        line,
+        parsed,
+        is_continuation,
+        follow.anchor(),
+        query,
+        search,
+        levels,
+    );
+
+    let inherit_time = if is_continuation {
+        follow.anchor().and_then(|a| a.timestamp)
+    } else {
+        None
+    };
+    let row = materialize_row(
+        source,
+        line_no,
+        parsed,
+        is_match,
+        is_continuation,
+        inherit_time,
+        highlight,
+    );
+
+    if is_continuation {
+        if follow.last_collected && follow.follow_count < MAX_CONTINUATION_LINES {
+            if collected.len() < MAX_COLLECT_MATCHES {
+                collected.push(row);
+                follow.follow_count += 1;
+            }
+        } else if is_match {
+            result.matched_total += 1;
+            if collected.len() >= MAX_COLLECT_MATCHES {
+                follow.last_row = Some(row);
+                return;
+            }
+            if !follow.last_collected
+                && let Some(parent) = follow.last_row.clone()
+            {
+                collected.push(parent);
+                follow.last_collected = true;
+            }
+            if follow.follow_count < MAX_CONTINUATION_LINES && collected.len() < MAX_COLLECT_MATCHES
+            {
+                collected.push(row);
+                follow.follow_count += 1;
+            }
+        }
         return;
     }
 
-    result.matched_total += 1;
-    if collected.len() >= MAX_COLLECT_MATCHES {
-        return;
+    // New header entry.
+    follow.follow_count = 0;
+    if is_match {
+        result.matched_total += 1;
+        follow.last_collected = collected.len() < MAX_COLLECT_MATCHES;
+        follow.last_row = Some(row.clone());
+        if follow.last_collected {
+            collected.push(row);
+        }
+    } else {
+        follow.last_collected = false;
+        follow.last_row = Some(row);
     }
-
-    collected.push(materialize_row(source, line_no, parsed, true, highlight));
 }
 
-fn evaluate_line(
+fn evaluate_parsed(
     line: &str,
+    mut parsed: ParsedLine,
+    is_continuation: bool,
+    anchor: Option<&EntryAnchor>,
     query: &LogQuery,
     search: &SearchCompiled,
     levels: Option<&[LogLevel]>,
 ) -> (ParsedLine, bool, Vec<(usize, usize)>) {
-    let parsed = parse_line(line);
+    let filter_time = if is_continuation {
+        parsed.timestamp.or(anchor.and_then(|a| a.timestamp))
+    } else {
+        parsed.timestamp
+    };
+    if is_continuation && let Some(a) = anchor {
+        parsed.level = a.level;
+    }
+
     let mut is_match = true;
     if let Some(allowed) = levels
         && !allowed.contains(&parsed.level)
@@ -538,14 +629,14 @@ fn evaluate_line(
         is_match = false;
     }
     if is_match && let Some(from) = query.from {
-        match parsed.timestamp {
+        match filter_time {
             Some(ts) if ts < from => is_match = false,
             None => is_match = false,
             _ => {}
         }
     }
     if is_match && let Some(to) = query.to {
-        match parsed.timestamp {
+        match filter_time {
             Some(ts) if ts > to => is_match = false,
             None => is_match = false,
             _ => {}
@@ -560,7 +651,7 @@ fn evaluate_line(
             SearchCompiled::Regex(re) => find_regex_hits(line, re).0,
         };
     }
-    let highlight = if is_match {
+    let highlight = if is_match || is_continuation {
         match search {
             SearchCompiled::None => Vec::new(),
             SearchCompiled::Substr(s) => find_substr_hits(&parsed.message, s).1,
@@ -572,10 +663,9 @@ fn evaluate_line(
     (parsed, is_match, highlight)
 }
 
-fn row_from_line(
+fn row_from_pending(
     source: &LogSource,
-    line_no: u64,
-    line: &str,
+    pending: PendingLine,
     query: &LogQuery,
     search: &SearchCompiled,
 ) -> LogRow {
@@ -584,8 +674,29 @@ fn row_from_line(
     } else {
         Some(query.levels.as_slice())
     };
-    let (parsed, is_match, highlight) = evaluate_line(line, query, search, levels);
-    materialize_row(source, line_no, parsed, is_match, highlight)
+    let (parsed, is_match, highlight) = evaluate_parsed(
+        &pending.text,
+        pending.parsed,
+        pending.is_continuation,
+        pending.anchor.as_ref(),
+        query,
+        search,
+        levels,
+    );
+    let inherit_time = if pending.is_continuation {
+        pending.anchor.and_then(|a| a.timestamp)
+    } else {
+        None
+    };
+    materialize_row(
+        source,
+        pending.line_no,
+        parsed,
+        is_match,
+        pending.is_continuation,
+        inherit_time,
+        highlight,
+    )
 }
 
 fn materialize_row(
@@ -593,18 +704,83 @@ fn materialize_row(
     line_no: u64,
     parsed: ParsedLine,
     is_match: bool,
+    is_continuation: bool,
+    inherit_time: Option<DateTime<Utc>>,
     highlight: Vec<(usize, usize)>,
 ) -> LogRow {
     let (message, truncated_line, highlight) = truncate_message(parsed.message, highlight);
     LogRow {
         source_name: source.file_name.clone(),
         line_no,
-        timestamp: parsed.timestamp,
+        timestamp: parsed.timestamp.or(inherit_time),
         level: parsed.level,
         message,
         truncated_line,
         highlight,
         is_match,
+        is_continuation,
+    }
+}
+
+#[derive(Debug, Clone)]
+struct EntryAnchor {
+    level: LogLevel,
+    timestamp: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Default)]
+struct ScanFollow {
+    anchor: Option<EntryAnchor>,
+    last_row: Option<LogRow>,
+    last_collected: bool,
+    follow_count: usize,
+}
+
+impl ScanFollow {
+    fn observe(&mut self, parsed: &ParsedLine) -> bool {
+        if parsed.level != LogLevel::Unknown {
+            self.anchor = Some(EntryAnchor {
+                level: parsed.level,
+                timestamp: parsed.timestamp,
+            });
+            false
+        } else {
+            self.anchor.is_some()
+        }
+    }
+
+    fn anchor(&self) -> Option<&EntryAnchor> {
+        self.anchor.as_ref()
+    }
+}
+
+struct PendingLine {
+    line_no: u64,
+    text: String,
+    parsed: ParsedLine,
+    is_continuation: bool,
+    anchor: Option<EntryAnchor>,
+}
+
+impl PendingLine {
+    fn from_raw(line: &str, line_no: u64, last: &mut Option<EntryAnchor>) -> Self {
+        let parsed = parse_line(line);
+        let is_continuation = if parsed.level != LogLevel::Unknown {
+            *last = Some(EntryAnchor {
+                level: parsed.level,
+                timestamp: parsed.timestamp,
+            });
+            false
+        } else {
+            last.is_some()
+        };
+        Self {
+            line_no,
+            text: line.to_owned(),
+            parsed,
+            is_continuation,
+            anchor: last.clone(),
+        }
     }
 }
 
@@ -759,7 +935,8 @@ fn try_parse_delimited(line: &str) -> Option<ParsedLine> {
     let fields: Vec<&str> = line.split(delim).collect();
     let mut level = LogLevel::Unknown;
     let mut timestamp = None;
-    let mut last_meta = None;
+    let mut level_i = None;
+    let mut time_i = None;
     for (i, field) in fields.iter().enumerate() {
         let token = field.trim();
         if token.is_empty() {
@@ -769,35 +946,70 @@ fn try_parse_delimited(line: &str) -> Option<ParsedLine> {
             && let Some(parsed) = LogLevel::parse_token(token)
         {
             level = parsed;
-            last_meta = Some(i);
+            level_i = Some(i);
             continue;
         }
         if timestamp.is_none()
             && let Some(ts) = parse_delimited_timestamp(token)
         {
             timestamp = Some(ts);
-            last_meta = Some(i.max(last_meta.unwrap_or(0)));
+            time_i = Some(i);
+        }
+    }
+    if timestamp.is_none()
+        && let Some((ts, _, _)) = find_embedded_timestamp(line)
+    {
+        timestamp = Some(ts);
+        // Locate the field that contains the embedded datetime.
+        for (i, field) in fields.iter().enumerate() {
+            if find_embedded_timestamp(field).is_some() {
+                time_i = Some(i);
+                break;
+            }
         }
     }
     if level == LogLevel::Unknown && timestamp.is_none() {
         return None;
     }
 
-    // Prefer the suffix after the last extracted field so the list is not a
-    // second copy of "APPLICATION|INFO|<timestamp>|…". Fall back to the raw
-    // line when nothing remains.
-    let message = last_meta
-        .and_then(|i| {
-            let rest = fields[i + 1..].join(&delim.to_string());
-            (!rest.is_empty()).then_some(rest)
-        })
-        .unwrap_or_else(|| line.to_owned());
+    let after = time_i.or(level_i).unwrap_or(0);
+    let message = delimited_remainder(&fields, after, delim);
+    let message = if message.is_empty() {
+        line.to_owned()
+    } else {
+        message
+    };
 
     Some(ParsedLine {
         timestamp,
         level,
         message,
     })
+}
+
+/// Remainder after the last extracted metadata field, with leading empty
+/// fields and short numeric / hex ids dropped, joined on spaces so the
+/// list shows `Class.java:96 handleError message` instead of `|2026-…||id|…`.
+fn delimited_remainder(fields: &[&str], after: usize, _delim: char) -> String {
+    let mut rest = &fields[after.saturating_add(1).min(fields.len())..];
+    while let Some(first) = rest.first() {
+        let token = first.trim();
+        if token.is_empty() || is_skip_id(token) {
+            rest = &rest[1..];
+            continue;
+        }
+        break;
+    }
+    rest.iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn is_skip_id(token: &str) -> bool {
+    let t = token.trim();
+    !t.is_empty() && t.len() <= 16 && t.bytes().all(|b| b.is_ascii_hexdigit()) && !t.contains('.')
 }
 
 /// Field timestamps in delimited logs. Skip short integers (thread ids, status
@@ -821,11 +1033,16 @@ fn parse_plain(line: &str) -> ParsedLine {
     if let Some((ts, after)) = take_leading_timestamp(rest) {
         timestamp = Some(ts);
         rest = after.trim_start();
+    } else if let Some((ts, start, end)) = find_embedded_timestamp(rest) {
+        timestamp = Some(ts);
+        let after = rest[end..].trim_start_matches(['|', '\t', ',', ' ']);
+        let before = rest[..start].trim_end_matches(['|', '\t', ',', ' ']);
+        rest = if after.is_empty() { before } else { after };
     }
 
     let (level, after_level) = take_leading_level(rest);
     let message = if after_level.is_empty() {
-        line.to_owned()
+        rest.to_owned()
     } else {
         after_level.trim_start().to_owned()
     };
@@ -983,11 +1200,46 @@ fn parse_timestamp_token(input: &str) -> Option<DateTime<Utc>> {
             return Some(dt.with_timezone(&Utc));
         }
         if let Ok(naive) = NaiveDateTime::parse_from_str(input, fmt) {
-            return Local
-                .from_local_datetime(&naive)
-                .single()
-                .map(|dt| dt.with_timezone(&Utc));
+            return Some(naive_to_utc(naive));
         }
+    }
+    None
+}
+
+/// Treat a timezone-less datetime as the local wall clock when possible, but
+/// never drop a successfully parsed naive time (DST holes, missing tz data).
+fn naive_to_utc(naive: NaiveDateTime) -> DateTime<Utc> {
+    Local
+        .from_local_datetime(&naive)
+        .single()
+        .or_else(|| Local.from_local_datetime(&naive).earliest())
+        .or_else(|| Local.from_local_datetime(&naive).latest())
+        .map(|dt| dt.with_timezone(&Utc))
+        .unwrap_or_else(|| Utc.from_utc_datetime(&naive))
+}
+
+/// Find a `YYYY-MM-DD HH:MM:SS(.fraction)` (or `T`-separated) datetime anywhere in `s`.
+fn find_embedded_timestamp(s: &str) -> Option<(DateTime<Utc>, usize, usize)> {
+    let bytes = s.as_bytes();
+    let mut i = 0usize;
+    while i + 19 <= bytes.len() {
+        let can_start = bytes[i].is_ascii_digit()
+            && i + 4 < bytes.len()
+            && bytes[i + 4] == b'-'
+            && (i == 0 || !bytes[i - 1].is_ascii_digit());
+        if can_start && s.is_char_boundary(i) {
+            // Longest plausible token first (millis/micros + offset).
+            for &len in &[35usize, 33, 32, 30, 29, 28, 26, 25, 24, 23, 22, 21, 20, 19] {
+                if i + len > s.len() || !s.is_char_boundary(i + len) {
+                    continue;
+                }
+                let token = s[i..i + len].trim_end_matches(['|', ',', ';', ')', ']']);
+                if let Some(ts) = parse_timestamp_token(token) {
+                    return Some((ts, i, i + token.len()));
+                }
+            }
+        }
+        i += 1;
     }
     None
 }
@@ -1100,14 +1352,18 @@ pub fn format_row_time(ts: Option<DateTime<Utc>>) -> String {
 
 /// Build a single-line copy payload for a row.
 pub fn row_copy_text(row: &LogRow) -> String {
-    let time = format_row_time(row.timestamp);
-    format!(
-        "[{time}] [{}] [{}:{}] {}",
-        row.level.as_str(),
-        row.source_name,
-        row.line_no,
-        row.message
-    )
+    if row.is_continuation {
+        return row.message.clone();
+    }
+    match row.timestamp {
+        Some(_) if !row.is_continuation => format!(
+            "[{}] [{}] {}",
+            format_row_time(row.timestamp),
+            row.level.as_str(),
+            row.message
+        ),
+        _ => format!("[{}] {}", row.level.as_str(), row.message),
+    }
 }
 
 /// Split `message` into (plain, highlight?, plain…) segments for colored spans.
@@ -1206,8 +1462,19 @@ mod tests {
             p.message
         );
         assert!(
-            !p.message.starts_with("APPLICATION|INFO"),
+            !p.message.contains("2026-12-03"),
+            "timestamp should not remain in the message, got: {}",
+            p.message
+        );
+        assert!(
+            !p.message.starts_with('|') && !p.message.contains("APPLICATION"),
             "leading metadata should be stripped, got: {}",
+            p.message
+        );
+        assert!(
+            p.message
+                .contains("ScheduledDataSourceMetricsCollector.java:78"),
+            "message was: {}",
             p.message
         );
         let copied = format_row_time(p.timestamp);
@@ -1470,5 +1737,185 @@ APPLICATION|DEBUG|10.0.0.1|1|2026-12-03 00:00:01.000001||1|A.java:2|run|hello de
         let result = scan(&[src], &LogQuery::default());
         assert_eq!(result.rows.len(), 3);
         assert!(result.rows.iter().all(|r| r.is_match));
+        assert!(result.rows.iter().all(|r| !r.is_continuation));
+    }
+
+    #[test]
+    fn extracts_mid_record_pipe_timestamp_and_cleans_message() {
+        let error = "APPLICATION|ERROR|100.80.236.198|37|2026-12-03 01:39:00.000003||41301011|TaskUtils.java:96|handleError||||Unexpected error occurred in scheduled task.";
+        let p = parse_line(error);
+        assert_eq!(p.level, LogLevel::Error);
+        assert!(p.timestamp.is_some(), "missing timestamp");
+        let time = format_row_time(p.timestamp);
+        assert!(time.starts_with("2026-12-03"), "{time}");
+        assert!(
+            !p.message.contains("2026-12-03") && !p.message.starts_with('|'),
+            "message still has metadata: {}",
+            p.message
+        );
+        assert!(p.message.contains("TaskUtils.java:96"));
+        assert!(p.message.contains("handleError"));
+        assert!(
+            p.message
+                .contains("Unexpected error occurred in scheduled task")
+        );
+
+        let debug = "APPLICATION|DEBUG|100.80.236.198|37|2026-12-03 01:39:00.000001||41301011|CacheCleanupSchedule.java:77|cleanup|done";
+        let d = parse_line(debug);
+        assert_eq!(d.level, LogLevel::Debug);
+        assert!(d.timestamp.is_some());
+        assert!(
+            !d.message.contains("100.80.236.198") && !d.message.contains("2026-12-03"),
+            "debug message was: {}",
+            d.message
+        );
+        assert!(d.message.contains("CacheCleanupSchedule.java:77"));
+        assert!(d.message.contains("done"));
+
+        // No logger / IP: time sits in a later field after an empty one, as in the screenshot.
+        let bare = "|ERROR||2026-12-03 01:38:55.000193|||DruidDataSourceStatLoggerImpl.java:77|log||||payload";
+        let b = parse_line(bare);
+        assert_eq!(b.level, LogLevel::Error);
+        assert!(b.timestamp.is_some(), "bare pipe time not extracted");
+        assert!(
+            !b.message.contains("2026-12-03") && !b.message.starts_with('|'),
+            "bare message was: {}",
+            b.message
+        );
+        assert!(b.message.contains("DruidDataSourceStatLoggerImpl.java:77"));
+    }
+
+    #[test]
+    fn stack_trace_lines_inherit_previous_level() {
+        let path = write_temp(
+            "stack.log",
+            "\
+APPLICATION|ERROR|10.0.0.1|1|2026-12-03 01:39:00.000003||1|TaskUtils.java:96|handleError||||Unexpected error occurred in scheduled task.
+java.lang.RuntimeException: boom
+\tat com.ztesoft.Foo.bar(Foo.java:1)
+\tat sun.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:62)
+Caused by: java.lang.IllegalStateException: inner
+APPLICATION|INFO|10.0.0.1|1|2026-12-03 01:39:01.000001||1|A.java:1|run|recovered
+",
+        );
+        let src = LogSource::open(&path).unwrap();
+        let q = LogQuery {
+            levels: vec![LogLevel::Error],
+            ..Default::default()
+        };
+        let result = scan(&[src], &q);
+        assert_eq!(
+            result.matched_total, 1,
+            "stack lines should not inflate match count"
+        );
+        assert_eq!(result.rows.len(), 5, "header plus four continuation lines");
+        let header = &result.rows[0];
+        assert_eq!(header.level, LogLevel::Error);
+        assert!(!header.is_continuation);
+        assert!(header.timestamp.is_some());
+        assert!(!header.message.contains('?'));
+        for row in &result.rows[1..] {
+            assert!(
+                row.is_continuation,
+                "line {} should be a continuation",
+                row.line_no
+            );
+            assert_eq!(row.level, LogLevel::Error, "inherited level, not ?");
+            assert_ne!(row.level.as_str(), "?");
+            assert!(
+                row.message.contains("RuntimeException")
+                    || row.message.contains("at com.ztesoft")
+                    || row.message.contains("at sun.reflect")
+                    || row.message.contains("Caused by")
+            );
+        }
+        assert!(result.rows.iter().all(|r| r.level != LogLevel::Unknown));
+        // The following INFO line is a new entry and must not be collected.
+        assert!(result.rows.iter().all(|r| !r.message.contains("recovered")));
+    }
+
+    #[test]
+    fn search_hit_on_stack_frame_includes_parent_header() {
+        let path = write_temp(
+            "stack-search.log",
+            "\
+APPLICATION|ERROR|10.0.0.1|1|2026-12-03 01:39:00.000003||1|TaskUtils.java:96|handleError||||Unexpected error
+java.lang.RuntimeException: boom
+\tat com.ztesoft.Foo.bar(Foo.java:1)
+",
+        );
+        let src = LogSource::open(&path).unwrap();
+        let q = LogQuery {
+            search: "RuntimeException".into(),
+            ..Default::default()
+        };
+        let result = scan(&[src], &q);
+        assert_eq!(result.matched_total, 1);
+        // Parent header, the matching frame, and the rest of that stack entry.
+        assert_eq!(result.rows.len(), 3);
+        assert!(!result.rows[0].is_continuation);
+        assert!(result.rows[0].message.contains("Unexpected error"));
+        assert!(result.rows[1].is_continuation);
+        assert_eq!(result.rows[1].level, LogLevel::Error);
+        assert!(result.rows[1].message.contains("RuntimeException"));
+        assert!(result.rows[2].is_continuation);
+        assert!(result.rows[2].message.contains("at com.ztesoft"));
+    }
+
+    #[test]
+    fn context_window_inherits_level_for_stack_lines() {
+        let path = write_temp(
+            "stack-context.log",
+            "\
+APPLICATION|INFO|10.0.0.1|1|2026-12-03 01:38:00.000001||1|A.java:1|run|hello
+APPLICATION|ERROR|10.0.0.1|1|2026-12-03 01:39:00.000003||1|TaskUtils.java:96|handleError||||boom
+java.lang.RuntimeException: boom
+\tat com.ztesoft.Foo.bar(Foo.java:1)
+APPLICATION|DEBUG|10.0.0.1|1|2026-12-03 01:39:02.000001||1|B.java:1|run|after
+",
+        );
+        let src = LogSource::open(&path).unwrap();
+        let ctx = collect_context(&src, 2, &LogQuery::default(), 2);
+        assert!(ctx.errors.is_empty(), "{:?}", ctx.errors);
+        // around line 2 (ERROR), radius 2: lines 1..=4
+        assert_eq!(ctx.rows.len(), 4);
+        let error = ctx.rows.iter().find(|r| r.line_no == 2).unwrap();
+        assert!(!error.is_continuation);
+        assert_eq!(error.level, LogLevel::Error);
+        let stack = ctx
+            .rows
+            .iter()
+            .filter(|r| r.line_no >= 3)
+            .collect::<Vec<_>>();
+        assert!(!stack.is_empty());
+        for row in stack {
+            assert!(row.is_continuation);
+            assert_eq!(row.level, LogLevel::Error);
+            assert_ne!(row.level.as_str(), "?");
+        }
+    }
+
+    #[test]
+    fn first_line_without_level_is_not_a_continuation() {
+        let path = write_temp(
+            "orphan.log",
+            "just a preamble\nAPPLICATION|INFO|10.0.0.1|1|2026-12-03 00:00:00.000001||1|A.java:1|run|hi\n",
+        );
+        let src = LogSource::open(&path).unwrap();
+        let result = scan(&[src], &LogQuery::default());
+        assert_eq!(result.rows.len(), 2);
+        let preamble = result
+            .rows
+            .iter()
+            .find(|r| r.message.contains("preamble"))
+            .expect("preamble line");
+        let info = result
+            .rows
+            .iter()
+            .find(|r| r.level == LogLevel::Info)
+            .expect("info line");
+        assert!(!preamble.is_continuation);
+        assert_eq!(preamble.level, LogLevel::Unknown);
+        assert!(!info.is_continuation);
     }
 }

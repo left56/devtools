@@ -509,6 +509,9 @@ fn row_list(s: &App, theme: &Theme, k: &Kit) -> El {
         let theme = *theme;
         let k = k.clone();
         let selected = selected.clone();
+        let reserve_time = rows
+            .iter()
+            .any(|r| r.timestamp.is_some() && !r.is_continuation);
         col()
             .key("log-rows")
             .w_full()
@@ -526,6 +529,7 @@ fn row_list(s: &App, theme: &Theme, k: &Kit) -> El {
                         s.log.is_selected(item),
                         s.log.mode == ListMode::Context,
                         s.log.filter_active(),
+                        reserve_time,
                     )
                 },
             )
@@ -559,12 +563,15 @@ fn log_row(
     selected: bool,
     in_context: bool,
     filter_on: bool,
+    reserve_time: bool,
 ) -> El {
     let copied = row_copy_text(item);
     let source_name = item.source_name.clone();
     let line_no = item.line_no;
     let is_match = item.is_match;
-    let level = item.level.as_str();
+    let continuation = item.is_continuation;
+    let show_level = !continuation && item.level != LogLevel::Unknown;
+    let show_time = reserve_time && !continuation && item.timestamp.is_some();
     let level_fg = level_color(theme, item.level);
     let mut spans = Vec::new();
     for (start, end) in &item.highlight {
@@ -575,8 +582,8 @@ fn log_row(
         }
     }
 
-    let mark_match = in_context && filter_on && is_match;
-    let quiet = in_context && filter_on && !is_match;
+    let mark_match = in_context && filter_on && is_match && !continuation;
+    let quiet = continuation || (in_context && filter_on && !is_match);
     let fill = if selected {
         theme.selected
     } else if mark_match {
@@ -605,7 +612,7 @@ fn log_row(
         .min_w(0.0)
         .h(ROW_ESTIMATE)
         .gap(8.0)
-        .pl(4.0)
+        .pl(if continuation { 12.0 } else { 4.0 })
         .pr(6.0)
         .center_y()
         .cursor(Cursor::Pointer)
@@ -615,28 +622,25 @@ fn log_row(
             s.log.select_row(source_name.clone(), line_no, is_match);
         });
 
-    if item.timestamp.is_some() {
-        line = line.child(
+    if reserve_time {
+        line = line.child(if show_time {
             text(format_row_time(item.timestamp))
                 .font(TextStyle::new(11.0, 400.0).mono())
                 .color(theme.faint)
-                .w(168.0),
-        );
+                .w(168.0)
+        } else {
+            el().w(168.0)
+        });
     }
 
-    line.child(
-        text(level)
+    line.child(if show_level {
+        text(item.level.as_str())
             .font(TextStyle::new(11.0, 600.0).mono())
             .color(level_fg)
-            .w(48.0),
-    )
-    .child(
-        text(format!("{}:{}", item.source_name, item.line_no))
-            .font(TextStyle::new(11.0, 400.0).mono())
-            .color(theme.muted)
-            .w(140.0)
-            .truncate_middle(),
-    )
+            .w(48.0)
+    } else {
+        el().w(48.0)
+    })
     .child(message)
     .child(widgets::copy_icon_button(
         k,
