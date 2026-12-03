@@ -17,7 +17,6 @@ pub struct Theme {
     pub muted: Color,
     pub faint: Color,
     pub accent: Color,
-    #[allow(dead_code)]
     pub accent_muted: Color,
     #[allow(dead_code)]
     pub accent_fg: Color,

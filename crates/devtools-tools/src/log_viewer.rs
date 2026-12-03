@@ -13,9 +13,16 @@
 //! - [`MAX_SHOWN_ROWS`]: rows returned to the shell after merge/sort
 //! - [`MAX_COLLECT_MATCHES`]: matches kept during scan before sort
 //! - [`MAX_LINE_CHARS`]: display/message length per row
+//! - [`CONTEXT_RADIUS`]: lines of file context kept on each side of a selected match
+//! - [`MAX_CONTEXT_ROWS`]: hard cap on a context window (`2 * CONTEXT_RADIUS + 1`)
+//!
+//! Context mode re-reads only a window around one selected line: a ring buffer
+//! of preceding lines and a short tail after the hit, then it stops. The rest
+//! of the file is not materialized.
 //!
 //! Out of scope: live `tail -f`, gzip, histogram, query language.
 
+use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -34,6 +41,11 @@ pub const MAX_SHOWN_ROWS: usize = 5_000;
 pub const MAX_COLLECT_MATCHES: usize = 20_000;
 /// Max characters kept in `message` / highlight spans for one row.
 pub const MAX_LINE_CHARS: usize = 4_096;
+/// Lines of same-file context kept on each side of a selected match.
+/// A window is at most [`MAX_CONTEXT_ROWS`] materialized lines.
+pub const CONTEXT_RADIUS: usize = 60;
+/// Hard cap on a context window, including the selected line.
+pub const MAX_CONTEXT_ROWS: usize = CONTEXT_RADIUS * 2 + 1;
 /// Reader buffer size (bytes).
 const READ_BUF: usize = 256 * 1024;
 
@@ -150,6 +162,8 @@ pub struct LogRow {
     pub truncated_line: bool,
     /// Char-index ranges into `message` for search hits (inclusive start, exclusive end).
     pub highlight: Vec<(usize, usize)>,
+    /// Whether this line satisfies the current search / level / date filter.
+    pub is_match: bool,
 }
 
 /// Outcome of scanning one or more sources.
@@ -163,6 +177,138 @@ pub struct ScanResult {
     /// True when matches exceeded [`MAX_SHOWN_ROWS`] or collection hit [`MAX_COLLECT_MATCHES`].
     pub truncated: bool,
     pub errors: Vec<String>,
+}
+
+/// A same-file window around one selected line, streamed from disk.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ContextResult {
+    pub rows: Vec<LogRow>,
+    pub source_name: String,
+    pub around_line: u64,
+    /// Index of `around_line` in [`Self::rows`], if that line exists in the file.
+    pub center_index: Option<usize>,
+    /// Lines read from the start of the file until the window was complete (or EOF).
+    pub scanned_through: u64,
+    pub radius: usize,
+    pub errors: Vec<String>,
+}
+
+/// True when the query narrows the scan (search text, levels, or a date range).
+pub fn query_is_active(query: &LogQuery) -> bool {
+    !query.search.trim().is_empty()
+        || !query.levels.is_empty()
+        || query.from.is_some()
+        || query.to.is_some()
+}
+
+/// Stream a window of up to `radius` lines on each side of `around_line` (1-based).
+///
+/// Only the window is materialized. The reader stops after the last context line,
+/// so a match near the start of a large file does not load the rest. `radius` is
+/// clamped to [`CONTEXT_RADIUS`].
+pub fn collect_context(
+    source: &LogSource,
+    around_line: u64,
+    query: &LogQuery,
+    radius: usize,
+) -> ContextResult {
+    let radius = radius.min(CONTEXT_RADIUS);
+    let mut result = ContextResult {
+        source_name: source.file_name.clone(),
+        around_line,
+        radius,
+        ..ContextResult::default()
+    };
+    if around_line == 0 {
+        result.errors.push("行号无效".into());
+        return result;
+    }
+    let compiled = match compile_search(query) {
+        Ok(c) => c,
+        Err(e) => {
+            result.errors.push(e);
+            return result;
+        }
+    };
+    let file = match File::open(&source.path) {
+        Ok(f) => f,
+        Err(e) => {
+            result.errors.push(format!("{}: {e}", source.file_name));
+            return result;
+        }
+    };
+    let mut reader = BufReader::with_capacity(READ_BUF, file);
+    let mut buf = Vec::with_capacity(8 * 1024);
+    let mut before: VecDeque<(u64, String)> = VecDeque::new();
+    let mut line_no = 0u64;
+    let mut hit: Option<(u64, String)> = None;
+    let mut after: Vec<(u64, String)> = Vec::new();
+
+    loop {
+        buf.clear();
+        match reader.read_until(b'\n', &mut buf) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(e) => {
+                result
+                    .errors
+                    .push(format!("{}: 读取失败 {e}", source.file_name));
+                break;
+            }
+        }
+        while buf.last().is_some_and(|b| *b == b'\n' || *b == b'\r') {
+            buf.pop();
+        }
+        line_no += 1;
+        let line = match std::str::from_utf8(&buf) {
+            Ok(s) => s.to_owned(),
+            Err(_) => String::from_utf8_lossy(&buf).into_owned(),
+        };
+        if hit.is_none() {
+            if line_no < around_line {
+                if radius == 0 {
+                    continue;
+                }
+                if before.len() == radius {
+                    before.pop_front();
+                }
+                before.push_back((line_no, line));
+            } else if line_no == around_line {
+                hit = Some((line_no, line));
+                if radius == 0 {
+                    break;
+                }
+            }
+        } else {
+            after.push((line_no, line));
+            if after.len() >= radius {
+                break;
+            }
+        }
+    }
+    result.scanned_through = line_no;
+
+    if hit.is_none() {
+        result
+            .errors
+            .push(format!("{}: 未找到第 {around_line} 行", source.file_name));
+        return result;
+    }
+
+    let mut rows = Vec::with_capacity(before.len() + 1 + after.len());
+    for (no, line) in before {
+        rows.push(row_from_line(source, no, &line, query, &compiled));
+    }
+    result.center_index = Some(rows.len());
+    if let Some((no, line)) = hit {
+        rows.push(row_from_line(source, no, &line, query, &compiled));
+    }
+    for (no, line) in after {
+        rows.push(row_from_line(source, no, &line, query, &compiled));
+    }
+    debug_assert!(rows.len() <= MAX_CONTEXT_ROWS);
+    result.rows = rows;
+    result
 }
 
 /// Add paths as sources, skipping duplicates and enforcing [`MAX_FILES`].
@@ -365,37 +511,8 @@ fn process_line(
     collected: &mut Vec<LogRow>,
     result: &mut ScanResult,
 ) {
-    let parsed = parse_line(line);
-
-    if let Some(allowed) = levels
-        && !allowed.contains(&parsed.level)
-    {
-        return;
-    }
-
-    if let Some(from) = query.from {
-        match parsed.timestamp {
-            Some(ts) if ts < from => return,
-            None => return, // date filter active → drop lines without time
-            _ => {}
-        }
-    }
-    if let Some(to) = query.to {
-        match parsed.timestamp {
-            Some(ts) if ts > to => return,
-            None => return,
-            _ => {}
-        }
-    }
-
-    // Match against the raw line so metadata (level, logger, time) stays searchable,
-    // then place highlights on the displayed message, which may be a suffix.
-    let ok = match search {
-        SearchCompiled::None => true,
-        SearchCompiled::Substr(s) => find_substr_hits(line, s).0,
-        SearchCompiled::Regex(re) => find_regex_hits(line, re).0,
-    };
-    if !ok {
+    let (parsed, is_match, highlight) = evaluate_line(line, query, search, levels);
+    if !is_match {
         return;
     }
 
@@ -404,13 +521,82 @@ fn process_line(
         return;
     }
 
-    let highlight = match search {
-        SearchCompiled::None => Vec::new(),
-        SearchCompiled::Substr(s) => find_substr_hits(&parsed.message, s).1,
-        SearchCompiled::Regex(re) => find_regex_hits(&parsed.message, re).1,
+    collected.push(materialize_row(source, line_no, parsed, true, highlight));
+}
+
+fn evaluate_line(
+    line: &str,
+    query: &LogQuery,
+    search: &SearchCompiled,
+    levels: Option<&[LogLevel]>,
+) -> (ParsedLine, bool, Vec<(usize, usize)>) {
+    let parsed = parse_line(line);
+    let mut is_match = true;
+    if let Some(allowed) = levels
+        && !allowed.contains(&parsed.level)
+    {
+        is_match = false;
+    }
+    if is_match && let Some(from) = query.from {
+        match parsed.timestamp {
+            Some(ts) if ts < from => is_match = false,
+            None => is_match = false,
+            _ => {}
+        }
+    }
+    if is_match && let Some(to) = query.to {
+        match parsed.timestamp {
+            Some(ts) if ts > to => is_match = false,
+            None => is_match = false,
+            _ => {}
+        }
+    }
+    // Match against the raw line so metadata (level, logger, time) stays searchable,
+    // then place highlights on the displayed message, which may be a suffix.
+    if is_match {
+        is_match = match search {
+            SearchCompiled::None => true,
+            SearchCompiled::Substr(s) => find_substr_hits(line, s).0,
+            SearchCompiled::Regex(re) => find_regex_hits(line, re).0,
+        };
+    }
+    let highlight = if is_match {
+        match search {
+            SearchCompiled::None => Vec::new(),
+            SearchCompiled::Substr(s) => find_substr_hits(&parsed.message, s).1,
+            SearchCompiled::Regex(re) => find_regex_hits(&parsed.message, re).1,
+        }
+    } else {
+        Vec::new()
     };
+    (parsed, is_match, highlight)
+}
+
+fn row_from_line(
+    source: &LogSource,
+    line_no: u64,
+    line: &str,
+    query: &LogQuery,
+    search: &SearchCompiled,
+) -> LogRow {
+    let levels = if query.levels.is_empty() {
+        None
+    } else {
+        Some(query.levels.as_slice())
+    };
+    let (parsed, is_match, highlight) = evaluate_line(line, query, search, levels);
+    materialize_row(source, line_no, parsed, is_match, highlight)
+}
+
+fn materialize_row(
+    source: &LogSource,
+    line_no: u64,
+    parsed: ParsedLine,
+    is_match: bool,
+    highlight: Vec<(usize, usize)>,
+) -> LogRow {
     let (message, truncated_line, highlight) = truncate_message(parsed.message, highlight);
-    collected.push(LogRow {
+    LogRow {
         source_name: source.file_name.clone(),
         line_no,
         timestamp: parsed.timestamp,
@@ -418,7 +604,8 @@ fn process_line(
         message,
         truncated_line,
         highlight,
-    });
+        is_match,
+    }
 }
 
 struct ParsedLine {
@@ -1182,5 +1369,106 @@ APPLICATION|DEBUG|10.0.0.1|1|2026-12-03 00:00:01.000001||1|A.java:2|run|hello de
         let n2 = add_sources(&mut sources, &[path]);
         assert_eq!(n2.len(), 1);
         assert!(n2[0].contains("已添加过"));
+    }
+
+    fn numbered_log(name: &str, lines: u32) -> LogSource {
+        let mut body = String::new();
+        for i in 1..=lines {
+            body.push_str(&format!("2024-06-01T12:00:00Z INFO line-{i}\n"));
+        }
+        LogSource::open(&write_temp(name, &body)).unwrap()
+    }
+
+    #[test]
+    fn context_window_around_a_mid_file_match() {
+        let src = numbered_log("context-mid.log", 40);
+        let q = LogQuery {
+            search: "line-20".into(),
+            ..Default::default()
+        };
+        let ctx = collect_context(&src, 20, &q, 5);
+        assert!(ctx.errors.is_empty(), "{:?}", ctx.errors);
+        assert_eq!(ctx.rows.len(), 11);
+        assert_eq!(ctx.rows[0].line_no, 15);
+        assert_eq!(ctx.rows[10].line_no, 25);
+        assert_eq!(ctx.center_index, Some(5));
+        assert_eq!(
+            ctx.scanned_through, 25,
+            "must stop after the window, not at EOF"
+        );
+        assert!(ctx.rows[5].is_match);
+        assert!(ctx.rows[5].message.contains("line-20"));
+        assert!(ctx.rows.iter().filter(|r| r.is_match).count() == 1);
+        assert!(ctx.rows.iter().any(|r| !r.is_match));
+    }
+
+    #[test]
+    fn context_window_clips_at_file_start_and_end() {
+        let src = numbered_log("context-edge.log", 10);
+        let start = collect_context(&src, 1, &LogQuery::default(), 5);
+        assert_eq!(start.rows[0].line_no, 1);
+        assert_eq!(start.center_index, Some(0));
+        assert_eq!(start.rows.len(), 6); // 1 + 5 after
+        assert_eq!(start.scanned_through, 6);
+
+        let end = collect_context(&src, 10, &LogQuery::default(), 5);
+        assert_eq!(end.center_index, Some(5)); // lines 5..=10
+        assert_eq!(end.rows.first().map(|r| r.line_no), Some(5));
+        assert_eq!(end.rows.last().map(|r| r.line_no), Some(10));
+        assert_eq!(end.scanned_through, 10);
+    }
+
+    #[test]
+    fn context_does_not_slurp_the_rest_of_a_large_file() {
+        let src = numbered_log("context-large.log", 8000);
+        let ctx = collect_context(&src, 100, &LogQuery::default(), 20);
+        assert_eq!(ctx.rows.len(), 41);
+        assert_eq!(ctx.rows[0].line_no, 80);
+        assert_eq!(ctx.rows[40].line_no, 120);
+        assert_eq!(ctx.scanned_through, 120);
+        assert!(ctx.rows.len() <= MAX_CONTEXT_ROWS);
+        // Default (no filter) marks every window line as a match.
+        assert!(ctx.rows.iter().all(|r| r.is_match));
+    }
+
+    #[test]
+    fn context_radius_is_clamped_to_cap() {
+        let src = numbered_log("context-cap.log", 1000);
+        let ctx = collect_context(&src, 500, &LogQuery::default(), CONTEXT_RADIUS * 10);
+        assert_eq!(ctx.radius, CONTEXT_RADIUS);
+        assert_eq!(ctx.rows.len(), MAX_CONTEXT_ROWS);
+        assert_eq!(ctx.scanned_through, 500 + CONTEXT_RADIUS as u64);
+        assert_eq!(ctx.rows[0].line_no, 500 - CONTEXT_RADIUS as u64);
+    }
+
+    #[test]
+    fn context_missing_line_is_an_error_without_rows() {
+        let src = numbered_log("context-missing.log", 5);
+        let ctx = collect_context(&src, 99, &LogQuery::default(), 3);
+        assert!(ctx.rows.is_empty());
+        assert!(ctx.center_index.is_none());
+        assert!(ctx.errors.iter().any(|e| e.contains("未找到")));
+        assert_eq!(ctx.scanned_through, 5);
+    }
+
+    #[test]
+    fn query_is_active_detects_filters() {
+        assert!(!query_is_active(&LogQuery::default()));
+        assert!(query_is_active(&LogQuery {
+            search: "err".into(),
+            ..Default::default()
+        }));
+        assert!(query_is_active(&LogQuery {
+            levels: vec![LogLevel::Error],
+            ..Default::default()
+        }));
+    }
+
+    #[test]
+    fn scan_rows_are_marked_as_matches() {
+        let src = numbered_log("scan-match-flag.log", 3);
+        let result = scan(&[src], &LogQuery::default());
+        assert_eq!(result.rows.len(), 3);
+        assert!(result.rows.iter().all(|r| r.is_match));
     }
 }

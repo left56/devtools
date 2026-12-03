@@ -227,5 +227,8 @@ pub fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
         tools::run_active(s);
         return true;
     }
+    if tools::on_key(s, ev, tx) {
+        return true;
+    }
     false
 }

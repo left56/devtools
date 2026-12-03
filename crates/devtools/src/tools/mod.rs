@@ -17,7 +17,7 @@ mod tailwind;
 
 use std::path::PathBuf;
 
-use rune::El;
+use rune::{El, KeyEvent, Tx};
 use rune_kit::Kit;
 
 use crate::app::App;
@@ -193,6 +193,13 @@ fn status_pair(status: &str, ok: bool, empty: bool) -> (String, StatusKind) {
         StatusKind::Success
     };
     (status.to_owned(), kind)
+}
+
+pub fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if is_log_viewer_tool(s.selected) {
+        return log::on_key(s, ev, tx);
+    }
+    false
 }
 
 pub fn bind_selected(s: &mut App) {
