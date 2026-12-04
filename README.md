@@ -43,11 +43,11 @@
 
 | 平台 | 产物 |
 | --- | --- |
-| Linux x86_64 | `.tar.gz`、`.deb`（含桌面图标） |
-| macOS aarch64 | `.zip`（内含带图标的 `Devtools.app`）、未签名 `.dmg` |
-| Windows x86_64 | `.zip`（实验性） |
+| Linux x86_64 | `.tar.gz`、`.deb`（含桌面图标）；由 GitHub Actions 打包 |
+| macOS aarch64 | `.zip`（内含带图标的 `Devtools.app`）、未签名 `.dmg`；**请本机打包**，GitHub CI 不再构建。`v0.3.0` Release 仍附带此前 CI 产物 |
+| Windows x86_64 | `.zip`；由 GitHub Actions 打包 |
 
-打包说明、触发方式与本地等价命令见 [docs/packaging.md](docs/packaging.md)。Windows 构建失败不阻断 Release。
+打包说明、触发方式与本地等价命令见 [docs/packaging.md](docs/packaging.md)。tag Release 只需 Linux 成功；Windows 若构建成功会一并附上。
 
 ### macOS
 
@@ -100,7 +100,7 @@ docs/                   研发计划、打包与验证记录
 ## 环境
 
 - **Linux x86_64 + X11**：当前已验收主机（`cargo test` / `cargo run`；无独显可用 Mesa lavapipe）。步骤见 [docs/linux-x11-verification.md](docs/linux-x11-verification.md)。
-- **macOS aarch64**：CI 已出包；本机构建仍需 Metal（`xcodebuild -downloadComponent MetalToolchain`）。真机点验与签名分发仍待完善。
+- **macOS aarch64**：GitHub CI 不再打包；本机构建用 `script/package-macos.sh`，通常需 Metal（`xcodebuild -downloadComponent MetalToolchain`）。真机点验与签名分发仍待完善。
 - **Windows x86_64**：实验性产物；壳未做完整验收。
 - rustc：`rust-toolchain.toml` 跟踪 stable。产品界面钉选 Rune `dev` @ `e3e98b7d72e963ada34c47f5640b8115ba0d5866`（见 [Rune UI](docs/rune-ui-spike.md)）。
 

@@ -55,5 +55,5 @@ cargo run -p devtools -- --list-scenes
 - SVG / QR 结果目前以标注行 + 原文展示，尚未做栅格预览
 - 取色吸管、ColorPicker 色相条与色盘拆行等 Rune 控件限制仍在
 - Rune 仍是预发布，接口会变
-- Windows / macOS 未在这台 Linux 主机上验收；官方多平台安装包由现有 `package.yml` 在 CI 上构建
+- Windows / macOS 未在这台 Linux 主机上验收；GitHub `package.yml` 只构建 Linux 与 Windows，macOS 请本机打包
 - 无 Vulkan 时 Rune 可回退到 CPU 绘制；离屏 `--snap` 已在本机用 lavapipe 跑通

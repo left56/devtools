@@ -1,6 +1,6 @@
 # 各平台安装包（GitHub Actions）
 
-仓库用 GitHub Actions 在 **Linux / macOS / Windows** 上编译 Rune 产品界面，并上传可下载的安装包。Windows zip 已纳入常规打包（仍未真机验收，暂无 MSI）。当前发布是 [v0.3.0](https://github.com/left56/devtools/releases/tag/v0.3.0)。
+仓库用 GitHub Actions 在 **Linux** 与 **Windows** 上编译 Rune 产品界面，并上传可下载的安装包。**GitHub CI 不再打包 macOS**（`macos-15` / intel 回退 job 已去掉）；macOS `.app` zip / unsigned `.dmg` 请在本机用 `script/package-macos.sh` 构建。Windows zip 已纳入常规打包（仍未真机验收，暂无 MSI）。当前发布是 [v0.3.0](https://github.com/left56/devtools/releases/tag/v0.3.0)。
 
 工作流 YAML 在 **`.github/workflows/`**（`ci.yml`、`package.yml`）。`ci/workflows/` 下保留同名副本，便于本地对照；以 `.github/workflows/` 为准。
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | **Push** 到 `main` 或 `feat/m2-tools` | 跑 `CI`（测+clippy）与 `Package`（打安装包），产物在 Actions → Artifacts |
 | **Pull Request** | 同上；在 PR 的 Checks 里打开对应 run → Artifacts |
-| **打 tag** `v*`（例如 `v0.3.0`） | `Package` 额外创建 **GitHub Release**，附件为各平台包 + `SHA256SUMS.txt` |
+| **打 tag** `v*`（例如 `v0.3.0`） | `Package` 额外创建 **GitHub Release**，附件为 CI 产出的 Linux（以及若构建成功的 Windows）包 + `SHA256SUMS.txt`；不含 macOS |
 | **Actions → Package → Run workflow** | 手动重打当前分支 |
 
 示例打 tag：
@@ -29,9 +29,9 @@ git push origin v0.3.0
 | 平台 | Runner | 产物 | 说明 |
 | --- | --- | --- | --- |
 | Linux x86_64 | `ubuntu-22.04` | `devtools-<ver>-linux-x86_64.tar.gz`、`devtools_<ver>_amd64.deb` | Rune UI；deb 含 `devtools.desktop` + hicolor 图标；构建需 libxkbcommon / libwayland / fontconfig / vulkan 等，运行时也需对应库 |
-| macOS Apple Silicon | `macos-15`（失败排队则回退 `macos-15-intel` 交叉编译 aarch64） | `devtools-<ver>-macos-aarch64.zip`（内含带 `AppIcon.icns` 的 `Devtools.app`）、同名 **unsigned** `.dmg` | runner 自带 Xcode Metal SDK（工作流不下载 MetalToolchain）；未签名 / 未公证，Gatekeeper 会提示；清除隔离见 README。GitHub 若在约 15 分钟内分配不到 arm64 runner，会取消该 job；工作流随后在 intel runner 上交叉编译同一套 aarch64 产物 |
-| macOS Intel | — | （暂缓；`macos-13` runner 常排队不调度） | 后续补 |
-| Windows x86_64 | `windows-latest` | `devtools-<ver>-windows-x86_64.zip`（`devtools.exe`） | 构建失败会使 Package 工作流变红，但仍不阻断 tag Release（Release 仍要求 Linux + macOS 成功）。暂无 MSI |
+| macOS Apple Silicon | —（**不在 GitHub CI 打包**） | 本机：`devtools-<ver>-macos-aarch64.zip`（内含带 `AppIcon.icns` 的 `Devtools.app`）、同名 **unsigned** `.dmg` | 用下方本地命令在 macOS 上构建；未签名 / 未公证，Gatekeeper 会提示；清除隔离见 README。[v0.3.0](https://github.com/left56/devtools/releases/tag/v0.3.0) 仍附带此前 CI 打出的 macOS 包 |
+| macOS Intel | —（**不在 GitHub CI 打包**） | — | 暂缓；与 Apple Silicon 一样如需打包请在本机构建 |
+| Windows x86_64 | `windows-latest` | `devtools-<ver>-windows-x86_64.zip`（`devtools.exe`） | 构建失败会使 Package 工作流变红，但不阻断 tag Release（Release 只要求 Linux 成功；Windows 产物若在则一并附上）。暂无 MSI |
 
 未做：**AppImage**（可用 tar.gz / deb）、**已签名 DMG / notarization**、**WiX MSI**。需要时再加 secrets 与打包步骤。
 
@@ -48,7 +48,7 @@ git push origin v0.3.0
 | `AppIcon.iconset/` | macOS `iconutil` 输入 |
 | `AppIcon.icns` | 打进 `Devtools.app/Contents/Resources/` |
 
-`script/package-macos.sh` 写入 `CFBundleIconFile=AppIcon`。若缺少 `.icns` 且 runner 有 `iconutil`，会从 `.iconset` 现场生成。重做图标：改 `devtools-1024.png` 后跑 `bash script/build-app-icon.sh`。
+`script/package-macos.sh` 写入 `CFBundleIconFile=AppIcon`。若缺少 `.icns` 且本机有 `iconutil`，会从 `.iconset` 现场生成。重做图标：改 `devtools-1024.png` 后跑 `bash script/build-app-icon.sh`。
 
 ## 本地等价命令
 

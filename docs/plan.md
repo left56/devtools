@@ -1,6 +1,6 @@
 # Devtools 研发计划
 
-状态：**v0.3.0 已发布**（[Rune](https://github.com/anomalyco/rune) 界面）；M0–M5 已落盘；侧边栏注册约 80+ 个工具（含 bcrypt / AES / RSA / BIP39，界面为学习向文案），目录工具均有工作台。多平台安装包由 `package.yml` 在打 tag 时构建。计时器 UI、相机、PDF 等仍暂缓。当前验收主机是 **Linux x86_64**（Rune + lavapipe / Wayland 头文件）；macOS aarch64 / Windows 需 CI 出包后真机点验，签名分发仍待完善。
+状态：**v0.3.0 已发布**（[Rune](https://github.com/anomalyco/rune) 界面）；M0–M5 已落盘；侧边栏注册约 80+ 个工具（含 bcrypt / AES / RSA / BIP39，界面为学习向文案），目录工具均有工作台。Linux / Windows 安装包由 `package.yml` 在打 tag 时构建；**GitHub CI 不再打包 macOS**（本机用 `script/package-macos.sh`）。计时器 UI、相机、PDF 等仍暂缓。当前验收主机是 **Linux x86_64**（Rune + lavapipe / Wayland 头文件）；macOS aarch64 / Windows 真机点验与签名分发仍待完善。
 
 读者：接下来实现工具或改界面的人。先看「目标和非目标」与「决策」，加工具直接看「新增一个工具」。
 
@@ -39,7 +39,7 @@ Devtools 是一个本机桌面工具箱：
 
 当前版本要达成：
 
-- 可在 Linux x86_64 上完整验收；CI 产出 Linux / macOS aarch64 / Windows 安装包（见 [packaging.md](packaging.md) 与 [v0.3.0](https://github.com/left56/devtools/releases/tag/v0.3.0)）。
+- 可在 Linux x86_64 上完整验收；GitHub CI 产出 Linux / Windows 安装包，macOS 需本机打包（见 [packaging.md](packaging.md)）。[v0.3.0](https://github.com/left56/devtools/releases/tag/v0.3.0) 仍含此前 CI 打出的 macOS 包。
 - 侧边栏、分类、搜索、命令面板都能定位工具。
 - 「工具目录」中已实现项可以在窗口里完成一次完整操作：输入、出结果、复制、看到错误位置。
 - 纯文本变换和识别规则有表驱动测试。测试不启动窗口。
@@ -63,7 +63,7 @@ Devtools 是一个本机桌面工具箱：
 
 - 产品界面是 [Rune](https://github.com/anomalyco/rune)（预发布）。钉选 `dev` 上的一个不会被改写的 commit，并把该修订根清单里的 `[patch.crates-io]` 抄进工作区；Cargo 不会从 git 依赖继承 patch。升级时同时改 `rune`、`rune-kit` 和全部 patch 的 `rev`，并在本文记下 commit 和原因。当前钉选见 [rune-ui-spike.md](rune-ui-spike.md)。
 - Linux 构建需要 `libxkbcommon-dev` 和 `libwayland-dev`（以及 Vulkan / 软件光栅依赖）。无窗口验收可用 `--snap`；无独显主机可用 Mesa lavapipe。
-- macOS 本机构建可能需要 Metal：`xcodebuild -downloadComponent MetalToolchain`。GitHub `macos-15` runner 自带 Metal SDK，打包工作流不再下载 MetalToolchain。
+- macOS 本机构建可能需要 Metal：`xcodebuild -downloadComponent MetalToolchain`。GitHub Actions 已不再跑 macOS 打包 job。
 - 工具 crate 保持不依赖窗口工具包、禁止 `unsafe`。跨平台壳行为以各平台实际编译/点验为准，不提前写进验收。
 - `serde_json` workspace 依赖打开 `preserve_order`：对象键顺序是行为的一部分。
 
@@ -95,7 +95,7 @@ Devtools 是一个本机桌面工具箱：
 跨平台意图：
 
 - **Linux x86_64 + X11**：已可构建并窗口验收（见 [linux-x11-verification.md](linux-x11-verification.md)）。
-- **macOS aarch64**：CI 出 `.app` zip / unsigned dmg；本机仍需 Metal；真机点验下一轮。
+- **macOS aarch64**：GitHub CI 不再出包；本机用 `script/package-macos.sh`（仍需 Metal）；真机点验下一轮。
 - **Windows x86_64**：实验性 zip；`windows-manifest` 占位。
 
 验收命令：
@@ -219,7 +219,7 @@ id 一旦发布给注册表就不要改。显示名可以改。完整名单以 `
 
 ### M6 分发（进行中）
 
-- CI 多平台 Package 与 `v0.3.0` Release 已通（Linux tar.gz/deb、macOS aarch64 zip/dmg、Windows zip）；此前有 `v0.2.0`、`v0.1.0`。
+- `v0.3.0` Release 曾由 CI 打出 Linux tar.gz/deb、macOS aarch64 zip/dmg、Windows zip；此后 GitHub Package 只构建 Linux 与 Windows。此前有 `v0.2.0`、`v0.1.0`。
 - 签名和 notarization 取决于还没定的 Apple 账号。
 - macOS Intel（`macos-13`）矩阵已因排队问题暂缓。
 

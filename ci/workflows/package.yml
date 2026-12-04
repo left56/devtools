@@ -8,8 +8,9 @@
 #
 # Artifact matrix (see docs/packaging.md):
 #   Linux x86_64   → .tar.gz + .deb
-#   macOS aarch64  → .app.zip + unsigned .dmg (macos-15; intel fallback if arm64 never starts)
 #   Windows x86_64 → .zip
+#   macOS packages are not built on GitHub Actions; produce them locally
+#   with script/package-macos.sh.
 name: Package
 
 on:
@@ -74,115 +75,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  package-macos:
-    name: macOS ${{ matrix.arch }} (app.zip · dmg)
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # macos-14 was retired 2026-11-02; macos-15 is the closest arm64 replacement.
-          # GitHub may cancel a queued arm64 job after ~15m with no runner
-          # ("not acquired by Runner of type hosted even after multiple attempts").
-          # package-macos-retry then cross-compiles the same aarch64 artifacts
-          # on macos-15-intel (a different, usually less-starved pool).
-          - runner: macos-15
-            arch: aarch64
-            target: aarch64-apple-darwin
-    steps:
-      - uses: actions/checkout@v4
-
-      # GitHub macOS runners ship Xcode with Metal; `-downloadComponent MetalToolchain`
-      # exits 64 on current images (invalid component). Use the installed SDK only.
-      - name: Verify Metal SDK (no download)
-        run: |
-          set -euo pipefail
-          xcodebuild -version
-          xcrun --show-sdk-path
-          xcrun -f metal
-          xcrun -f metallib
-          echo "Metal tools OK"
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: package-macos-${{ matrix.arch }}
-
-      - name: Build release
-        run: cargo build --locked --release -p devtools --target ${{ matrix.target }}
-
-      - name: Package .app zip + unsigned DMG
-        env:
-          TARGET: ${{ matrix.target }}
-          ARCH_LABEL: ${{ matrix.arch }}
-        run: |
-          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-          export VERSION
-          bash script/package-macos.sh
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: devtools-macos-${{ matrix.arch }}
-          path: |
-            dist/*.zip
-            dist/*.dmg
-          if-no-files-found: error
-          retention-days: 14
-
-  # Only runs when the arm64 hosted runner never started (cancelled, 0 steps).
-  package-macos-retry:
-    name: macOS aarch64 (app.zip · dmg, intel fallback)
-    needs: package-macos
-    if: always() && needs.package-macos.result == 'cancelled'
-    runs-on: macos-15-intel
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Verify Metal SDK (no download)
-        run: |
-          set -euo pipefail
-          xcodebuild -version
-          xcrun --show-sdk-path
-          xcrun -f metal
-          xcrun -f metallib
-          echo "Metal tools OK"
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: package-macos-aarch64-macos-15-intel
-
-      - name: Build release
-        run: cargo build --locked --release -p devtools --target aarch64-apple-darwin
-
-      - name: Package .app zip + unsigned DMG
-        env:
-          TARGET: aarch64-apple-darwin
-          ARCH_LABEL: aarch64
-        run: |
-          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-          export VERSION
-          bash script/package-macos.sh
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: devtools-macos-aarch64
-          path: |
-            dist/*.zip
-            dist/*.dmg
-          if-no-files-found: error
-          retention-days: 14
-
   package-windows:
     name: Windows x86_64 (zip)
     runs-on: windows-latest
@@ -212,15 +104,13 @@ jobs:
 
   release:
     name: GitHub Release (tags only)
-    needs: [package-linux, package-macos, package-macos-retry, package-windows]
-    # Publish even if Windows failed; require Linux + a macOS aarch64 package
-    # (native macos-15 or the intel-runner fallback).
+    needs: [package-linux, package-windows]
+    # Tags only. Require Linux; attach Windows zip when that job succeeded.
+    # macOS packages are built locally, not on GitHub Actions.
     if: >-
       always()
       && startsWith(github.ref, 'refs/tags/v')
       && needs.package-linux.result == 'success'
-      && (needs.package-macos.result == 'success'
-          || needs.package-macos-retry.result == 'success')
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/download-artifact@v4
