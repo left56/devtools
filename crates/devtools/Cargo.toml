@@ -17,5 +17,12 @@ serde_json = { workspace = true }
 rune = { workspace = true }
 rune-kit = { workspace = true }
 
+# gpu-allocator 0.28 accepts windows >=0.53,<=0.62 and the lock had resolved
+# it to 0.57, while wgpu-hal / Rune use 0.62. Two copies of `windows` /
+# `windows-core` make the DX12 backend fail to type-check (ID3D12Heap,
+# ResourceCategory). A direct 0.62 dep unifies the graph.
+[target.'cfg(windows)'.dependencies]
+windows = "0.62"
+
 [lints]
 workspace = true
